@@ -1,0 +1,452 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#09090B">
+  <meta name="description" content="نظام Dr. MOHAMMED RAFID لتصحيح أوراق الامتحان MCQ (ببل شيت) بدقة عالية مع تقارير PDF و Word.">
+  <title>Dr. MOHAMMED RAFID | مصحح أوراق الامتحان MCQ</title>
+
+  <!-- iPhone 16 / iOS PWA Configuration -->
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Dr. Rafid MCQ">
+  <link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon.png">
+  <link rel="icon" type="image/png" sizes="64x64" href="./icons/favicon.png">
+  <link rel="manifest" href="./manifest.webmanifest">
+
+  <!-- Refined Academic Typography -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700&family=Tajawal:wght@400;500;700;800&display=swap" rel="stylesheet">
+
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <div class="app-shell">
+
+    <!-- Sticky Inner Navigation Bar (hidden on Home) -->
+    <header class="topbar hidden" id="topbar">
+      <button type="button" class="icon-btn" id="btn-back" aria-label="رجوع">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg>
+      </button>
+      <div class="topbar-brand">Dr. MOHAMMED RAFID</div>
+      <span class="topbar-model-badge" id="topbar-model-badge">10 أسئلة</span>
+    </header>
+
+    <!-- Progress Stepper (hidden on Home) -->
+    <nav class="stepper hidden" id="stepper" aria-label="مراحل التصحيح">
+      <button type="button" class="step-pill" data-step="home">
+        <span class="step-num">1</span>
+        <span>النموذج</span>
+      </button>
+      <button type="button" class="step-pill" data-step="upload">
+        <span class="step-num">2</span>
+        <span>الأوراق</span>
+      </button>
+      <button type="button" class="step-pill" data-step="key">
+        <span class="step-num">3</span>
+        <span>المفتاح</span>
+      </button>
+      <button type="button" class="step-pill" data-step="results">
+        <span class="step-num">4</span>
+        <span>النتائج</span>
+      </button>
+    </nav>
+
+    <!-- ==================== SCREEN 1: HOME ==================== -->
+    <main class="screen active" id="screen-home">
+      <section class="hero">
+        <div class="brand-emblem">
+          <img src="./icons/icon-192.png" alt="شعار Dr. MOHAMMED RAFID">
+        </div>
+        <h1 class="hero-doctor-name">Dr. MOHAMMED RAFID</h1>
+        <div class="hero-divider"><span></span><i></i><span></span></div>
+        <p class="hero-subtitle">برنامج تصحيح أوراق الامتحان (MCQ)</p>
+        <p class="hero-caption">اختر عدد أسئلة نموذج الامتحان للبدء بالتصحيح الإلكتروني</p>
+      </section>
+
+      <div class="section-label">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+        نماذج التصحيح المعتمدة
+      </div>
+
+      <div class="model-list">
+        <button type="button" class="model-card" data-model="10" id="model-btn-10">
+          <div class="model-count-badge"><strong>10</strong><span>أسئلة</span></div>
+          <div class="model-info">
+            <h2 class="model-title">تصحيح أسئلة MCQ — 10 أسئلة</h2>
+            <p class="model-desc">أربع اختيارات (A, B, C, D) · الدرجة الكلية: 10 درجات</p>
+          </div>
+          <span class="model-arrow">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>
+          </span>
+        </button>
+
+        <button type="button" class="model-card" data-model="20" id="model-btn-20">
+          <div class="model-count-badge"><strong>20</strong><span>سؤالاً</span></div>
+          <div class="model-info">
+            <h2 class="model-title">تصحيح أسئلة MCQ — 20 سؤالاً</h2>
+            <p class="model-desc">أربع اختيارات (A, B, C, D) · الدرجة الكلية: 20 درجة</p>
+          </div>
+          <span class="model-arrow">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>
+          </span>
+        </button>
+
+        <button type="button" class="model-card" data-model="25" id="model-btn-25">
+          <div class="model-count-badge"><strong>25</strong><span>سؤالاً</span></div>
+          <div class="model-info">
+            <h2 class="model-title">تصحيح أسئلة MCQ — 25 سؤالاً</h2>
+            <p class="model-desc">أربع اختيارات (A, B, C, D) · الدرجة الكلية: 25 درجة</p>
+          </div>
+          <span class="model-arrow">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>
+          </span>
+        </button>
+      </div>
+
+      <div class="home-utilities">
+        <button type="button" class="utility-btn" id="btn-open-templates">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9V2h12v7"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
+          طباعة نموذج ببل شيت
+        </button>
+        <button type="button" class="utility-btn" id="btn-open-history">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3v5h5"/><path d="M3.05 13A9 9 0 1 0 6 5.3L3 8"/><path d="M12 7v5l4 2"/></svg>
+          سجل التقارير المحفوظة
+        </button>
+      </div>
+
+      <section class="rules-card">
+        <h3>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+          قواعد التصحيح المعتمدة تلقائياً
+        </h3>
+        <ol class="rules-list">
+          <li>ترك السؤال دون إجابة (فراغ) يُحتسب <strong>صفر</strong>.</li>
+          <li>التظليل المزدوج أو الخاطئ للسؤال يُحتسب <strong>صفر</strong>.</li>
+          <li>درجة واحدة فقط لكل إجابة صحيحة واحدة مطابقة لمفتاح الحل.</li>
+        </ol>
+      </section>
+    </main>
+
+    <!-- ==================== SCREEN 2: UPLOAD SHEETS ==================== -->
+    <section class="screen" id="screen-upload">
+      <div class="panel">
+        <h2 class="panel-title">
+          <span>بيانات الامتحان للتقرير</span>
+        </h2>
+        <p class="panel-sub">تُضاف هذه البيانات تلقائياً في ترويسة التقرير النهائي (PDF / Word)، ويمكن تعديل اسم الطالب وشعبته لكل ورقة لاحقاً.</p>
+        <div class="form-grid">
+          <div class="form-field full">
+            <label for="meta-subject">المادة الدراسية</label>
+            <input type="text" class="input" id="meta-subject" placeholder="مثال: التشريح الطبي / الكيمياء الحياتية">
+          </div>
+          <div class="form-field">
+            <label for="meta-section">الشعبة الافتراضية</label>
+            <input type="text" class="input" id="meta-section" placeholder="مثال: A أو صباحي">
+          </div>
+          <div class="form-field">
+            <label for="meta-date">تاريخ الامتحان</label>
+            <input type="date" class="input" id="meta-date">
+          </div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <h2 class="panel-title">
+          <span>إدراج أوراق الببل شيت الممسوحة</span>
+          <span id="sheet-count-label" style="font-size:0.82rem;color:var(--gold-light);">0 ورقة</span>
+        </h2>
+        <p class="panel-sub">يمكنك رفع ملف <strong>PDF واحد يضم جميع الأوراق</strong> أو اختيار صور متعددة من الهاتف أو التصوير المباشر بالكاميرا.</p>
+
+        <input type="file" id="input-pdf" accept="application/pdf,.pdf" class="hidden">
+        <input type="file" id="input-images" accept="image/*" multiple class="hidden">
+        <input type="file" id="input-camera" accept="image/*" capture="environment" class="hidden">
+
+        <div class="upload-actions">
+          <button type="button" class="upload-tile" id="btn-upload-pdf">
+            <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="9" y1="15" x2="15" y2="15"/></svg>
+            <span>رفع ملف PDF</span>
+            <small>يدعم تعدد الصفحات</small>
+          </button>
+
+          <button type="button" class="upload-tile" id="btn-upload-images">
+            <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
+            <span>اختيار صور</span>
+            <small>ورقة أو عدة أوراق</small>
+          </button>
+
+          <button type="button" class="upload-tile wide" id="btn-upload-camera">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+            <span>التقاط صورة ورقة بكاميرا الآيفون</span>
+          </button>
+        </div>
+
+        <div class="demo-strip">
+          <span>تريد اختبار الدقة فوراً قبل مسح الأوراق الحقيقية؟</span>
+          <button type="button" class="btn btn-dark btn-sm" id="btn-load-demo">تجربة بنماذج جاهزة</button>
+        </div>
+
+        <div id="sheets-empty" class="empty-state">لم يتم إدراج أي ورقة امتحان بعد.</div>
+        <div class="sheet-grid" id="sheet-grid"></div>
+      </div>
+
+      <div class="sticky-cta">
+        <div class="sticky-cta-inner">
+          <button type="button" class="btn btn-gold" id="btn-to-key" disabled>
+            المتابعة لإدخال مفتاح الإجابات
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== SCREEN 3: ANSWER KEY ==================== -->
+    <section class="screen" id="screen-key">
+      <div class="panel">
+        <h2 class="panel-title">
+          <span>إدخال مفتاح الإجابات الصحيحة</span>
+          <button type="button" class="btn btn-ghost btn-sm" id="btn-clear-key">مسح الكل</button>
+        </h2>
+        <p class="panel-sub">حدد الإجابة الصحيحة لكل سؤال من نموذج <strong id="key-model-text">10 أسئلة</strong>. كل سؤال صحيح يساوي <strong>درجة واحدة فقط</strong>.</p>
+
+        <div class="key-progress">
+          <span id="key-progress-text">تم تحديد 0 من 10</span>
+          <span id="key-total-score">الدرجة الكلية: 10</span>
+        </div>
+        <div class="progress-bar-track"><div class="progress-bar-fill" id="key-progress-fill"></div></div>
+
+        <div class="quick-key-bar">
+          <input type="text" class="input" id="quick-key-input" placeholder="إدخال سريع: مثال ABCDAC..." autocomplete="off">
+          <button type="button" class="btn btn-dark btn-sm" id="btn-apply-quick-key">تطبيق</button>
+        </div>
+
+        <div class="key-list" id="key-list"></div>
+      </div>
+
+      <div class="sticky-cta">
+        <div class="sticky-cta-inner">
+          <button type="button" class="btn btn-dark" id="btn-key-back-upload">الأوراق</button>
+          <button type="button" class="btn btn-gold" id="btn-run-grading">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+            بدء التصحيح وإصدار التقرير
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== SCREEN 4: RESULTS & EXPORT ==================== -->
+    <section class="screen" id="screen-results">
+      <div id="unaligned-banner" class="alert-banner hidden">
+        <span id="unaligned-text">بعض الأوراق خارج النموذج القياسي وتحتاج معايرة سريعة للزوايا.</span>
+        <button type="button" class="btn btn-gold btn-sm" id="btn-open-calibration">معايرة الشبكة</button>
+      </div>
+
+      <div class="stats-grid" id="stats-grid">
+        <div class="stat-card"><div class="stat-label">عدد الأوراق</div><div class="stat-value" id="stat-count">0</div></div>
+        <div class="stat-card"><div class="stat-label">المتوسط</div><div class="stat-value" id="stat-avg">0</div></div>
+        <div class="stat-card"><div class="stat-label">أعلى درجة</div><div class="stat-value success" id="stat-max">0</div></div>
+        <div class="stat-card"><div class="stat-label">نسبة النجاح</div><div class="stat-value" id="stat-pass">0%</div></div>
+      </div>
+
+      <div class="panel">
+        <h2 class="panel-title">تصدير وحفظ التقرير المفصل</h2>
+        <div class="export-grid">
+          <button type="button" class="btn btn-gold" id="btn-export-pdf">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><path d="M12 18v-6"/><path d="m9 15 3 3 3-3"/></svg>
+            حفظ ملف PDF
+          </button>
+          <button type="button" class="btn btn-dark" id="btn-export-docx">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><path d="M8 13h8M8 17h5"/></svg>
+            حفظ ملف Word
+          </button>
+        </div>
+        <label class="toggle-row">
+          <input type="checkbox" id="chk-include-breakdown" checked>
+          <span>تضمين جدول تفصيل إجابات كل سؤال مقارنة بمفتاح الحل</span>
+        </label>
+      </div>
+
+      <div class="panel">
+        <h2 class="panel-title">
+          <span>نتائج الطلاب التفصيلية</span>
+          <button type="button" class="btn btn-ghost btn-sm" id="btn-edit-key-from-results">تعديل المفتاح</button>
+        </h2>
+        <p class="panel-sub">اضغط على أي طالب لمراجعة ورقته المصححة بصرياً، وتأكيد أو تعديل <strong>الاسم والشعبة والمادة</strong> من أعلى الورقة.</p>
+
+        <div class="sensitivity-box">
+          <div class="sensitivity-box-top">
+            <span>حساسية قراءة التظليل (للقلم الرصاص الخفيف أو الحبر)</span>
+            <strong id="threshold-val">28%</strong>
+          </div>
+          <input type="range" class="range-slider" id="threshold-slider" min="15" max="55" step="1" value="28">
+        </div>
+
+        <div class="result-list" id="result-list"></div>
+      </div>
+
+      <div class="sticky-cta">
+        <div class="sticky-cta-inner">
+          <button type="button" class="btn btn-dark" id="btn-new-exam">امتحان جديد</button>
+          <button type="button" class="btn btn-gold" id="btn-save-session">حفظ في السجل</button>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- ==================== MODAL: INSPECT STUDENT SHEET ==================== -->
+  <div class="modal-backdrop" id="modal-inspect" role="dialog" aria-modal="true">
+    <div class="modal-sheet">
+      <div class="modal-head">
+        <h3 id="inspect-title">مراجعة ورقة الطالب</h3>
+        <button type="button" class="icon-btn" id="btn-close-inspect" aria-label="إغلاق">✕</button>
+      </div>
+      <div class="modal-body">
+        <div id="inspect-header-wrap">
+          <div style="font-size:0.78rem;color:var(--gold);margin-bottom:5px;font-weight:700;">مقطع بيانات الطالب من الورقة الممسوحة:</div>
+          <img id="inspect-header-img" class="header-crop-preview" alt="بيانات الطالب">
+        </div>
+
+        <div class="form-grid" style="margin-bottom:14px;">
+          <div class="form-field full">
+            <label for="inspect-name">اسم الطالب</label>
+            <input type="text" class="input" id="inspect-name" placeholder="اكتب اسم الطالب الثلاثي">
+          </div>
+          <div class="form-field">
+            <label for="inspect-section">الشعبة</label>
+            <input type="text" class="input" id="inspect-section" placeholder="مثال: A">
+          </div>
+          <div class="form-field">
+            <label for="inspect-subject">المادة الدراسية</label>
+            <input type="text" class="input" id="inspect-subject" placeholder="المادة">
+          </div>
+        </div>
+
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;font-size:0.82rem;">
+          <strong style="color:var(--gold-light);">الفحص البصري للتظليل</strong>
+          <span id="inspect-score-summary" style="font-weight:700;color:#6EE7B7;"></span>
+        </div>
+        <div class="overlay-canvas-wrap">
+          <canvas id="inspect-canvas"></canvas>
+        </div>
+        <div style="display:flex;flex-wrap:wrap;gap:8px;font-size:0.74rem;margin-bottom:14px;color:var(--text-secondary);">
+          <span class="chip ok">أخضر: صحيح (1)</span>
+          <span class="chip err">أحمر: خطأ (0)</span>
+          <span class="chip dbl">برتقالي: مزدوج (0)</span>
+          <span class="chip blank">رمادي: متروك (0)</span>
+        </div>
+
+        <div style="overflow-x:auto;">
+          <table class="detail-q-table" id="inspect-q-table">
+            <thead>
+              <tr>
+                <th>س</th>
+                <th>المفتاح</th>
+                <th>القراءة</th>
+                <th>الحالة</th>
+                <th>الدرجة</th>
+                <th>تعديل يدوي</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </div>
+      <div class="modal-foot">
+        <button type="button" class="btn btn-gold" id="btn-save-inspect">حفظ التعديلات</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL: CUSTOM 4-CORNER CALIBRATION ==================== -->
+  <div class="modal-backdrop" id="modal-calib" role="dialog" aria-modal="true">
+    <div class="modal-sheet">
+      <div class="modal-head">
+        <h3>معايرة شبكة الببل شيت الخارجية</h3>
+        <button type="button" class="icon-btn" id="btn-close-calib" aria-label="إغلاق">✕</button>
+      </div>
+      <div class="modal-body">
+        <p class="panel-sub" style="margin-bottom:10px;">اسحب النقاط الذهبية الأربع لتُحيط <strong>بدوائر الإجابات فقط</strong> (بدون الأرقام الجانبية إن أمكن). ستُطبق المعايرة على الأوراق الخارجية تلقائياً.</p>
+        <div class="form-grid" style="margin-bottom:10px;">
+          <div class="form-field">
+            <label for="calib-cols">عدد الأعمدة</label>
+            <select id="calib-cols" class="input">
+              <option value="1">عمود واحد</option>
+              <option value="2">عمودان</option>
+            </select>
+          </div>
+          <div class="form-field">
+            <label for="calib-dir">ترتيب الاختيارات</label>
+            <select id="calib-dir" class="input">
+              <option value="ltr">A B C D (يسار لليمين)</option>
+              <option value="rtl">D C B A (يمين ليسار)</option>
+            </select>
+          </div>
+        </div>
+        <div class="calib-wrap">
+          <canvas id="calib-canvas"></canvas>
+        </div>
+      </div>
+      <div class="modal-foot">
+        <button type="button" class="btn btn-dark" id="btn-close-calib-2">إلغاء</button>
+        <button type="button" class="btn btn-gold" id="btn-apply-calib">اعتماد وإعادة التصحيح</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL: PRINT BUBBLE SHEET TEMPLATES ==================== -->
+  <div class="modal-backdrop" id="modal-templates" role="dialog" aria-modal="true">
+    <div class="modal-sheet">
+      <div class="modal-head">
+        <h3>طباعة نماذج ببل شيت معتمدة</h3>
+        <button type="button" class="icon-btn" id="btn-close-templates" aria-label="إغلاق">✕</button>
+      </div>
+      <div class="modal-body">
+        <p class="panel-sub">هذه النماذج مصممة بمربعات محاذاة في الزوايا الأربع لتحقيق أعلى دقة تصحيح تلقائي من PDF أو من كاميرا الآيفون مباشرة.</p>
+        <div class="form-field" style="margin-bottom:12px;">
+          <label for="tpl-subject">اسم المادة (اختياري يُطبع على الورقة)</label>
+          <input type="text" class="input" id="tpl-subject" placeholder="يُترك فارغاً إن أردت تعبئته يدوياً">
+        </div>
+        <div class="model-list">
+          <button type="button" class="btn btn-dark" data-print-tpl="10">تحميل PDF — نموذج 10 أسئلة (A4)</button>
+          <button type="button" class="btn btn-dark" data-print-tpl="20">تحميل PDF — نموذج 20 سؤالاً (A4)</button>
+          <button type="button" class="btn btn-dark" data-print-tpl="25">تحميل PDF — نموذج 25 سؤالاً (A4)</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL: SAVED HISTORY ==================== -->
+  <div class="modal-backdrop" id="modal-history" role="dialog" aria-modal="true">
+    <div class="modal-sheet">
+      <div class="modal-head">
+        <h3>سجل التقارير المحفوظة</h3>
+        <button type="button" class="icon-btn" id="btn-close-history" aria-label="إغلاق">✕</button>
+      </div>
+      <div class="modal-body" id="history-body"></div>
+    </div>
+  </div>
+
+  <!-- Toast & Loading Overlay -->
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <div class="loading-overlay" id="loading-overlay">
+    <div class="spinner"></div>
+    <div id="loading-text" style="font-weight:700;color:var(--gold-light);font-size:1rem;">جاري المعالجة...</div>
+    <div id="loading-sub" style="font-size:0.82rem;color:var(--text-secondary);">يرجى الانتظار قليلاً</div>
+  </div>
+
+  <!-- Bundled Offline-Ready Libraries -->
+  <script src="./lib/pdf.min.js"></script>
+  <script src="./lib/jspdf.umd.min.js"></script>
+  <script src="./lib/html2canvas.min.js"></script>
+  <script src="./lib/jszip.min.js"></script>
+
+  <!-- App Modules -->
+  <script src="./sheet-template.js"></script>
+  <script src="./omr.js"></script>
+  <script src="./export.js"></script>
+  <script src="./app.js"></script>
+</body>
+</html>
