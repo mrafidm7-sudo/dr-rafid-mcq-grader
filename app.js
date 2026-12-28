@@ -1459,6 +1459,128 @@
     });
   }
 
+  // ==================== LOGIN GATE (v4) ====================
+  const AUTH_STORAGE_KEY = 'dr_rafid_mcq_auth_v4';
+  const AUTH_SALT = 'DrRafidMCQ::v4::2026';
+  const AUTH_USER_HASH = 'a9b5cc28cf0efccd45b375ca20b8c84b5fa113d73c5989963622070b8921c041';
+  const AUTH_PASS_HASH = '63794e5cc2d0a9538be88404186c68578a7f699883bdcbb9b52267d0f5b465e5';
+
+  async function sha256Hex(str) {
+    const data = new TextEncoder().encode(str);
+    const hashBuf = await crypto.subtle.digest('SHA-256', data);
+    return Array.from(new Uint8Array(hashBuf))
+      .map((b) => b.toString(16).padStart(2, '0'))
+      .join('');
+  }
+
+  function isAuthenticated() {
+    try {
+      const token = `${AUTH_USER_HASH}:${AUTH_PASS_HASH}`;
+      return localStorage.getItem(AUTH_STORAGE_KEY) === token ||
+        sessionStorage.getItem(AUTH_STORAGE_KEY) === token;
+    } catch {
+      return false;
+    }
+  }
+
+  function showAppShell() {
+    $('#login-gate').classList.add('hidden');
+    $('#app-shell').classList.remove('hidden');
+  }
+
+  function lockApp() {
+    try {
+      localStorage.removeItem(AUTH_STORAGE_KEY);
+      sessionStorage.removeItem(AUTH_STORAGE_KEY);
+    } catch {
+      // ignore storage errors
+    }
+    $('#login-password').value = '';
+    $('#login-error').classList.add('hidden');
+    $('#app-shell').classList.add('hidden');
+    $('#login-gate').classList.remove('hidden');
+    goTo('home');
+    setTimeout(() => $('#login-username').focus(), 60);
+  }
+
+  function initAuthGate() {
+    const form = $('#login-form');
+    const userInp = $('#login-username');
+    const pwInp = $('#login-password');
+    const remChk = $('#login-remember');
+    const errEl = $('#login-error');
+    const card = form.closest('.login-card') || form;
+
+    // Show/hide password toggle
+    $('#btn-toggle-pw').addEventListener('click', () => {
+      const isHidden = pwInp.type === 'password';
+      pwInp.type = isHidden ? 'text' : 'password';
+      $('#eye-icon-show').classList.toggle('hidden', isHidden);
+      $('#eye-icon-hide').classList.toggle('hidden', !isHidden);
+    });
+
+    // Lock / Logout button on Home screen
+    const logoutBtn = $('#btn-logout');
+    if (logoutBtn) logoutBtn.addEventListener('click', lockApp);
+
+    // Check existing unlocked session
+    if (isAuthenticated()) {
+      showAppShell();
+    } else {
+      setTimeout(() => userInp.focus(), 100);
+    }
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      errEl.classList.add('hidden');
+
+      const normUser = userInp.value.replace(/\s+/g, ' ').trim().toLowerCase();
+      const rawPass = pwInp.value;
+
+      if (!normUser || !rawPass) {
+        errEl.textContent = 'يرجى إدخال اسم الدخول وكلمة المرور';
+        errEl.classList.remove('hidden');
+        return;
+      }
+
+      try {
+        const [uHash, pHash] = await Promise.all([
+          sha256Hex(`${AUTH_SALT}:u:${normUser}`),
+          sha256Hex(`${AUTH_SALT}:p:${rawPass}`)
+        ]);
+
+        if (uHash === AUTH_USER_HASH && pHash === AUTH_PASS_HASH) {
+          const token = `${AUTH_USER_HASH}:${AUTH_PASS_HASH}`;
+          try {
+            if (remChk.checked) {
+              localStorage.setItem(AUTH_STORAGE_KEY, token);
+              sessionStorage.removeItem(AUTH_STORAGE_KEY);
+            } else {
+              sessionStorage.setItem(AUTH_STORAGE_KEY, token);
+              localStorage.removeItem(AUTH_STORAGE_KEY);
+            }
+          } catch {
+            // ignore storage errors
+          }
+          pwInp.value = '';
+          showAppShell();
+          showToast('أهلاً بك د. محمد رافد');
+        } else {
+          errEl.textContent = 'اسم الدخول أو كلمة المرور غير صحيحة';
+          errEl.classList.remove('hidden');
+          card.classList.remove('shake');
+          void card.offsetWidth;
+          card.classList.add('shake');
+          pwInp.focus();
+          pwInp.select();
+        }
+      } catch (err) {
+        errEl.textContent = 'تعذر التحقق على هذا المتصفح، افتح الرابط عبر HTTPS';
+        errEl.classList.remove('hidden');
+      }
+    });
+  }
+
   function registerServiceWorker() {
     if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
       navigator.serviceWorker.register('./sw.js').catch(() => {});
@@ -1468,6 +1590,7 @@
   document.addEventListener('DOMContentLoaded', () => {
     setHomeLang('en');
     bindEvents();
+    initAuthGate();
     registerServiceWorker();
   });
 })();

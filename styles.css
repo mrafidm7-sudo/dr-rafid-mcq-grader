@@ -1483,3 +1483,136 @@ html, body {
     gap: 16px;
   }
 }
+
+/* ======================== V4: LOGIN GATE ======================== */
+.login-gate {
+  position: fixed;
+  inset: 0;
+  z-index: 300;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: calc(var(--safe-top) + 20px) calc(var(--safe-right) + 18px) calc(var(--safe-bottom) + 20px) calc(var(--safe-left) + 18px);
+  background-color: var(--bg-obsidian);
+  background-image:
+    radial-gradient(ellipse 90% 50% at 50% 0%, rgba(212, 175, 55, 0.16) 0%, rgba(9, 9, 11, 0) 68%),
+    radial-gradient(circle at 85% 90%, rgba(212, 175, 55, 0.08) 0%, rgba(9, 9, 11, 0) 45%);
+  overflow-y: auto;
+}
+
+.login-card {
+  width: 100%;
+  max-width: 420px;
+  background: var(--card-sheen), var(--bg-card);
+  border: 1px solid var(--gold-strong);
+  border-radius: 26px;
+  padding: 32px 24px 24px;
+  box-shadow: 0 28px 64px rgba(0, 0, 0, 0.72), 0 0 0 1px rgba(212, 175, 55, 0.08) inset;
+  text-align: center;
+  animation: fadeSlideUp 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.login-card.shake {
+  animation: loginShake 0.38s ease;
+}
+
+@keyframes loginShake {
+  0%, 100% { transform: translateX(0); }
+  20%, 60% { transform: translateX(-8px); }
+  40%, 80% { transform: translateX(8px); }
+}
+
+.login-emblem {
+  width: 72px;
+  height: 72px;
+  margin-bottom: 14px;
+}
+
+.login-brand {
+  margin: 0;
+  font-family: var(--font-brand);
+  font-size: clamp(1.22rem, 5vw, 1.52rem);
+  font-weight: 700;
+  color: var(--gold-light);
+  letter-spacing: 0.09em;
+  direction: ltr;
+  text-shadow: 0 2px 16px rgba(212, 175, 55, 0.25);
+}
+
+.login-subtitle {
+  margin: 0 0 22px;
+  font-size: 0.9rem;
+  color: var(--text-secondary);
+}
+
+.login-field {
+  text-align: right;
+  margin-bottom: 14px;
+}
+
+.login-input {
+  direction: ltr;
+  text-align: left;
+  padding: 13px 14px;
+  font-size: 0.98rem;
+}
+
+.pw-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.pw-wrap .login-input {
+  padding-right: 46px;
+}
+
+.pw-toggle {
+  position: absolute;
+  right: 8px;
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+  border: none;
+  background: transparent;
+  color: var(--gold-light);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  opacity: 0.85;
+}
+
+.pw-toggle:hover, .pw-toggle:active {
+  opacity: 1;
+  background: var(--gold-soft);
+}
+
+.login-remember {
+  justify-content: flex-start;
+  margin: 4px 0 16px;
+  font-size: 0.84rem;
+}
+
+.login-error {
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--danger-bg);
+  border: 1px solid rgba(239, 68, 68, 0.45);
+  color: #FCA5A5;
+  font-size: 0.84rem;
+  font-weight: 600;
+  margin-bottom: 14px;
+}
+
+.login-submit {
+  width: 100%;
+  min-height: 50px;
+  font-size: 1rem;
+}
+
+.login-foot {
+  margin: 16px 0 0;
+  font-size: 0.74rem;
+  color: var(--text-muted);
+}
