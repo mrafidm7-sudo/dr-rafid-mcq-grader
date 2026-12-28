@@ -1,8 +1,9 @@
 /**
  * Export Engine for Dr. MOHAMMED RAFID MCQ Grader.
- *   1. Printable Calibrated Bubble Sheet PDF (exact A4 geometry matching omr.js)
- *   2. Detailed Arabic RTL Grading Report PDF (html2canvas -> jsPDF for flawless Arabic shaping)
- *   3. Native OOXML Word (.docx) Report (JSZip + WordprocessingML with full RTL w:bidi / w:bidiVisual)
+ *   1. Printable Calibrated Bubble Sheet PDF (A,B,C,D and أ,ب,ج,د — 10, 20, 25 questions)
+ *   2. Personalized Multi-Page Bubble Sheets PDF (pre-printed Student Name + Serial # + Barcode per page!)
+ *   3. Detailed Arabic RTL Grading Report PDF (real Serial #, Student Name, Arabic/EN option labels)
+ *   4. Native OOXML Word (.docx) Report (real Serial #, Student Name, Arabic/EN option labels)
  */
 (function (global) {
   'use strict';
@@ -24,6 +25,11 @@
       .replace(/'/g, '&apos;');
   }
 
+  function optLabel(key, lang) {
+    if (!key || key === '-') return '-';
+    return global.SheetTemplate ? global.SheetTemplate.getOptionLabel(key, lang) : key;
+  }
+
   function getGradeLabel(pct) {
     if (pct >= 90) return 'امتياز';
     if (pct >= 80) return 'جيد جداً';
@@ -33,11 +39,7 @@
     return 'راسب';
   }
 
-  /**
-   * Saves a Blob via iOS/mobile Share Sheet (if available) or standard download fallback.
-   */
   async function saveBlob(blob, filename) {
-    // Prefer standard download on desktop; offer Share Sheet on mobile touch devices where supported
     const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) ||
       (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 
@@ -45,15 +47,11 @@
       try {
         const file = new File([blob], filename, { type: blob.type });
         if (navigator.canShare({ files: [file] })) {
-          await navigator.share({
-            files: [file],
-            title: filename
-          });
+          await navigator.share({ files: [file], title: filename });
           return 'shared';
         }
       } catch (err) {
         if (err && err.name === 'AbortError') return 'cancelled';
-        // Fall through to anchor download
       }
     }
 
@@ -71,29 +69,78 @@
   }
 
   /**
-   * Generates and downloads a print-ready A4 Calibrated Bubble Sheet PDF (10, 20, or 25 questions).
+   * Generates a blank print-ready A4 Calibrated Bubble Sheet PDF (10, 20, or 25 questions, EN or AR).
    */
   async function downloadBubbleSheetPDF(questionCount, meta) {
     const { jsPDF } = global.jspdf;
+    const lang = meta && meta.lang === 'ar' ? 'ar' : 'en';
+    if (document.fonts && document.fonts.ready) {
+      await document.fonts.ready;
+    }
+
     const canvas = document.createElement('canvas');
-    // 2x scale => 2480 x 3508 px (300 DPI equivalent on A4!)
     global.SheetTemplate.drawBubbleSheet(canvas, questionCount, {
       scale: 2,
+      lang,
       subject: meta && meta.subject ? meta.subject : '',
+      section: meta && meta.section ? meta.section : '',
       date: meta && meta.date ? meta.date : ''
     });
 
     const imgData = canvas.toDataURL('image/png');
-    const doc = new jsPDF({
-      orientation: 'portrait',
-      unit: 'mm',
-      format: 'a4',
-      compress: true
-    });
+    const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4', compress: true });
     doc.addImage(imgData, 'PNG', 0, 0, 210, 297, undefined, 'FAST');
     const blob = doc.output('blob');
-    const filename = `BubbleSheet_${questionCount}_MCQ_Dr_Mohammed_Rafid.pdf`;
+    const langTag = lang === 'ar' ? 'AR' : 'EN';
+    const filename = `BubbleSheet_${questionCount}_${langTag}_Dr_Mohammed_Rafid.pdf`;
     return saveBlob(blob, filename);
+  }
+
+  /**
+   * Generates a SINGLE multi-page A4 PDF containing one personalized calibrated sheet per student.
+   * Each page prints the Student's Name, Serial #, Section, Subject, Date, AND unique binary barcode!
+   */
+  async function downloadPersonalizedSheetsPDF(params) {
+    const { questionCount, lang = 'en', students, meta = {}, onProgress } = params;
+    if (!students || !students.length) {
+      throw new Error('لا يوجد طلاب في القائمة');
+    }
+    const { jsPDF } = global.jspdf;
+    if (document.fonts && document.fonts.ready) {
+      await document.fonts.ready;
+    }
+
+    const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4', compress: true });
+    const canvas = document.createElement('canvas');
+
+    for (let i = 0; i < students.length; i++) {
+      const st = students[i];
+      if (typeof onProgress === 'function') {
+        onProgress(i + 1, students.length, st.name);
+        // Yield briefly so UI spinner/progress text paints smoothly on iPhone
+        await new Promise((r) => setTimeout(r, 0));
+      }
+
+      global.SheetTemplate.drawBubbleSheet(canvas, questionCount, {
+        scale: 1.65, // ~2046 x 2894 px — crisp print quality while staying fast on iPhone memory!
+        lang,
+        serial: st.serial,
+        studentName: st.name,
+        section: st.section || meta.section || '',
+        subject: meta.subject || '',
+        date: meta.date || ''
+      });
+
+      const imgData = canvas.toDataURL('image/jpeg', 0.9);
+      if (i > 0) doc.addPage();
+      doc.addImage(imgData, 'JPEG', 0, 0, 210, 297, undefined, 'FAST');
+    }
+
+    const langTag = lang === 'ar' ? 'AR' : 'EN';
+    const safeSubj = (meta.subject || 'MCQ').replace(/[^\w\u0600-\u06FF-]+/g, '_');
+    const safeSec = (meta.section || '').replace(/[^\w\u0600-\u06FF-]+/g, '_');
+    const filename = `Sheets_${safeSubj}${safeSec ? '_' + safeSec : ''}_${questionCount}Q_${langTag}_${students.length}Students.pdf`;
+    return saveBlob(doc.output('blob'), filename);
   }
 
   function computeStats(rows, maxScore) {
@@ -114,13 +161,11 @@
     };
   }
 
-  /**
-   * Builds crisp styled HTML nodes for a page of the PDF report.
-   */
   function createReportPageElement(options) {
     const {
       meta,
       questionCount,
+      lang = 'en',
       stats,
       rowsSlice,
       startIndex,
@@ -132,6 +177,7 @@
       isBreakdownPage
     } = options;
 
+    const choiceDesc = lang === 'ar' ? 'أ، ب، ج، د' : 'A, B, C, D';
     const el = document.createElement('div');
     el.dir = 'rtl';
     el.style.cssText = [
@@ -150,7 +196,7 @@
       <div style="background:#0E0E12;border-bottom:4px solid #D4AF37;border-radius:10px;padding:18px 24px;display:flex;justify-content:space-between;align-items:center;margin-bottom:18px;">
         <div style="text-align:right;">
           <div style="font-size:19px;font-weight:700;color:#F5F1E6;">تقرير نتائج تصحيح الامتحان (MCQ)</div>
-          <div style="font-size:12px;color:#D4AF37;margin-top:3px;">نموذج ${questionCount} ${questionCount === 10 ? 'أسئلة' : 'سؤالاً'} · 4 اختيارات · درجة واحدة لكل سؤال صحيح</div>
+          <div style="font-size:12px;color:#D4AF37;margin-top:3px;">نموذج ${questionCount} ${questionCount === 10 ? 'أسئلة' : 'سؤالاً'} · اختيارات (${choiceDesc}) · درجة واحدة لكل سؤال صحيح</div>
         </div>
         <div style="text-align:left;direction:ltr;">
           <div style="font-family:'Cinzel',Georgia,serif;font-size:20px;font-weight:700;color:#D4AF37;letter-spacing:1.2px;">Dr. MOHAMMED RAFID</div>
@@ -196,14 +242,14 @@
 
     if (!isBreakdownPage) {
       const tableRows = rowsSlice.map((r, i) => {
-        const idx = startIndex + i + 1;
+        const displaySerial = r.serial ? r.serial : (startIndex + i + 1);
         const g = r.grade;
         const bg = i % 2 === 1 ? '#FAF8F2' : '#FFFFFF';
         const passed = g.percentage >= 50;
         return `
           <tr style="background:${bg};">
-            <td style="padding:8px 6px;border:1px solid #DDD6C4;text-align:center;font-weight:700;">${idx}</td>
-            <td style="padding:8px 10px;border:1px solid #DDD6C4;text-align:right;font-weight:600;">${escHtml(r.studentName || `طالب ${idx}`)}</td>
+            <td style="padding:8px 6px;border:1px solid #DDD6C4;text-align:center;font-weight:700;">${escHtml(displaySerial)}</td>
+            <td style="padding:8px 10px;border:1px solid #DDD6C4;text-align:right;font-weight:600;">${escHtml(r.studentName || `طالب ${displaySerial}`)}</td>
             <td style="padding:8px 6px;border:1px solid #DDD6C4;text-align:center;">${escHtml(r.section || meta.section || '—')}</td>
             <td style="padding:8px 6px;border:1px solid #DDD6C4;text-align:center;">${escHtml(r.subject || meta.subject || '—')}</td>
             <td style="padding:8px 5px;border:1px solid #DDD6C4;text-align:center;color:#047857;font-weight:700;">${g.correctCount}</td>
@@ -217,14 +263,14 @@
       }).join('');
 
       bodyHtml += `
-        <div style="font-size:13px;font-weight:700;color:#141418;margin-bottom:8px;">جدول درجات الطلاب التفصيلي</div>
+        <div style="font-size:13px;font-weight:700;color:#141418;margin-bottom:8px;">جدول درجات الطلاب التفصيلي (حسب التسلسل في القائمة)</div>
         <table style="width:100%;border-collapse:collapse;font-size:11.5px;">
           <thead>
             <tr style="background:#141418;color:#D4AF37;">
-              <th style="padding:9px 5px;border:1px solid #2A2A32;width:34px;">ت</th>
+              <th style="padding:9px 5px;border:1px solid #2A2A32;width:40px;">ت</th>
               <th style="padding:9px 8px;border:1px solid #2A2A32;text-align:right;">اسم الطالب</th>
-              <th style="padding:9px 5px;border:1px solid #2A2A32;width:68px;">الشعبة</th>
-              <th style="padding:9px 5px;border:1px solid #2A2A32;width:96px;">المادة</th>
+              <th style="padding:9px 5px;border:1px solid #2A2A32;width:66px;">الشعبة</th>
+              <th style="padding:9px 5px;border:1px solid #2A2A32;width:94px;">المادة</th>
               <th style="padding:9px 4px;border:1px solid #2A2A32;width:48px;">صحيح</th>
               <th style="padding:9px 4px;border:1px solid #2A2A32;width:44px;">خطأ</th>
               <th style="padding:9px 4px;border:1px solid #2A2A32;width:48px;">متروك</th>
@@ -248,23 +294,22 @@
         `;
       }
     } else {
-      // Per-question breakdown matrix page
       const qNums = Array.from({ length: questionCount }, (_, i) => i + 1);
-      const keyHeaders = qNums.map((q) => `<th style="padding:4px 2px;border:1px solid #2A2A32;font-size:9px;text-align:center;">${q}<div style="color:#FFF;font-size:8px;">${escHtml(answerKey[q] || '-')}</div></th>`).join('');
+      const keyHeaders = qNums.map((q) => `<th style="padding:4px 2px;border:1px solid #2A2A32;font-size:9px;text-align:center;">${q}<div style="color:#FFF;font-size:9px;">${escHtml(optLabel(answerKey[q], lang))}</div></th>`).join('');
       const bRows = rowsSlice.map((r, i) => {
-        const idx = startIndex + i + 1;
+        const displaySerial = r.serial ? r.serial : (startIndex + i + 1);
         const cells = r.grade.details.map((d) => {
           let txt = '-';
           let color = '#64748B';
           let bg = '#FFFFFF';
-          if (d.status === 'correct') { txt = d.detected[0]; color = '#047857'; bg = '#ECFDF5'; }
-          else if (d.status === 'wrong') { txt = d.detected[0]; color = '#B91C1C'; bg = '#FEF2F2'; }
+          if (d.status === 'correct') { txt = optLabel(d.detected[0], lang); color = '#047857'; bg = '#ECFDF5'; }
+          else if (d.status === 'wrong') { txt = optLabel(d.detected[0], lang); color = '#B91C1C'; bg = '#FEF2F2'; }
           else if (d.status === 'double') { txt = 'مزد'; color = '#B45309'; bg = '#FFFBEB'; }
-          return `<td style="padding:4px 1px;border:1px solid #DDD6C4;text-align:center;font-size:9px;font-weight:700;color:${color};background:${bg};">${txt}</td>`;
+          return `<td style="padding:4px 1px;border:1px solid #DDD6C4;text-align:center;font-size:9px;font-weight:700;color:${color};background:${bg};">${escHtml(txt)}</td>`;
         }).join('');
         return `
           <tr>
-            <td style="padding:5px 6px;border:1px solid #DDD6C4;font-size:10px;font-weight:600;white-space:nowrap;max-width:130px;overflow:hidden;text-overflow:ellipsis;">${idx}. ${escHtml(r.studentName || `طالب ${idx}`)}</td>
+            <td style="padding:5px 6px;border:1px solid #DDD6C4;font-size:10px;font-weight:600;white-space:nowrap;max-width:136px;overflow:hidden;text-overflow:ellipsis;">${escHtml(displaySerial)}. ${escHtml(r.studentName || `طالب ${displaySerial}`)}</td>
             ${cells}
             <td style="padding:5px 4px;border:1px solid #DDD6C4;text-align:center;font-size:10px;font-weight:700;background:#F5EFE0;">${r.grade.score}</td>
           </tr>
@@ -276,7 +321,7 @@
         <table style="width:100%;border-collapse:collapse;direction:rtl;">
           <thead>
             <tr style="background:#141418;color:#D4AF37;">
-              <th style="padding:5px 6px;border:1px solid #2A2A32;font-size:10px;text-align:right;">الطالب / المفتاح</th>
+              <th style="padding:5px 6px;border:1px solid #2A2A32;font-size:10px;text-align:right;">ت · الطالب / المفتاح</th>
               ${keyHeaders}
               <th style="padding:5px 4px;border:1px solid #2A2A32;font-size:10px;">الدرجة</th>
             </tr>
@@ -297,15 +342,11 @@
     return el;
   }
 
-  /**
-   * Generates a crisp multi-page Arabic RTL PDF report.
-   */
   async function downloadReportPDF(params) {
-    const { rows, meta, questionCount, answerKey, includeBreakdown = true } = params;
+    const { rows, meta, questionCount, lang = 'en', answerKey, includeBreakdown = true } = params;
     const { jsPDF } = global.jspdf;
     const stats = computeStats(rows, questionCount);
 
-    // Build page chunks cleanly
     const pages = [];
     const firstPageSize = 16;
     const nextPageSize = 22;
@@ -329,12 +370,7 @@
     sandbox.style.cssText = 'position:fixed;left:-10000px;top:0;z-index:-1;background:#FFFFFF;';
     document.body.appendChild(sandbox);
 
-    const doc = new jsPDF({
-      orientation: 'portrait',
-      unit: 'mm',
-      format: 'a4',
-      compress: true
-    });
+    const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4', compress: true });
 
     try {
       if (document.fonts && document.fonts.ready) {
@@ -346,6 +382,7 @@
         const pageEl = createReportPageElement({
           meta,
           questionCount,
+          lang,
           stats,
           rowsSlice: info.slice,
           startIndex: info.start,
@@ -367,9 +404,7 @@
           logging: false,
           onclone: (clonedDoc) => {
             clonedDoc.querySelectorAll('link[rel="stylesheet"], link[rel="manifest"], link[rel="icon"], link[rel="apple-touch-icon"], img').forEach((n) => {
-              if (!n.closest || !n.closest('[data-pdf-page="1"]')) {
-                n.remove();
-              }
+              if (!n.closest || !n.closest('[data-pdf-page="1"]')) n.remove();
             });
           }
         });
@@ -386,12 +421,9 @@
     return saveBlob(doc.output('blob'), filename);
   }
 
-  /**
-   * Builds a single OOXML Word paragraph element with full RTL Arabic support.
-   */
   function wParagraph(text, opts = {}) {
     const align = opts.align || 'right';
-    const size = Math.round((opts.size || 11) * 2); // half-points
+    const size = Math.round((opts.size || 11) * 2);
     const color = opts.color || '141418';
     const bold = opts.bold ? '<w:b/><w:bCs/>' : '';
     const font = opts.font || 'Tahoma';
@@ -446,19 +478,16 @@
     </w:tc>`;
   }
 
-  /**
-   * Generates a TRUE native OOXML Word (.docx) document with full RTL Arabic layout.
-   */
   async function downloadReportDOCX(params) {
-    const { rows, meta, questionCount, answerKey, includeBreakdown = true } = params;
+    const { rows, meta, questionCount, lang = 'en', answerKey, includeBreakdown = true } = params;
     const stats = computeStats(rows, questionCount);
     const zip = new global.JSZip();
 
     const dateStr = meta.date || new Date().toLocaleDateString('ar-IQ');
     const subjectStr = meta.subject || 'غير محددة';
     const sectionStr = meta.section || 'متعددة / الكل';
+    const choiceDesc = lang === 'ar' ? 'أ، ب، ج، د' : 'A, B, C, D';
 
-    // 1. Academic black-and-gold banner table
     const bannerTable = `<w:tbl>
       <w:tblPr>
         <w:bidiVisual/>
@@ -470,12 +499,11 @@
         </w:tblBorders>
       </w:tblPr>
       <w:tr>
-        ${wCell(`تقرير نتائج تصحيح الامتحان (MCQ) — نموذج ${questionCount} سؤالاً`, { width: 5800, fill: '0E0E12', color: 'F5F1E6', bold: true, size: 12.5, align: 'right', borderColor: '0E0E12', padTB: 180, padLR: 180 })}
+        ${wCell(`تقرير نتائج تصحيح الامتحان (MCQ) — نموذج ${questionCount} (${choiceDesc})`, { width: 5800, fill: '0E0E12', color: 'F5F1E6', bold: true, size: 11.5, align: 'right', borderColor: '0E0E12', padTB: 180, padLR: 180 })}
         ${wCell('Dr. MOHAMMED RAFID', { width: 4280, fill: '0E0E12', color: 'D4AF37', bold: true, size: 13.5, align: 'left', font: 'Georgia', ltr: true, borderColor: '0E0E12', padTB: 180, padLR: 180 })}
       </w:tr>
     </w:tbl>`;
 
-    // 2. Metadata row
     const metaTable = `<w:tbl>
       <w:tblPr><w:bidiVisual/><w:tblW w:w="10080" w:type="dxa"/></w:tblPr>
       <w:tr>
@@ -485,7 +513,6 @@
       </w:tr>
     </w:tbl>`;
 
-    // 3. Summary stats strip
     const statsTable = `<w:tbl>
       <w:tblPr><w:bidiVisual/><w:tblW w:w="10080" w:type="dxa"/></w:tblPr>
       <w:tr>
@@ -497,8 +524,7 @@
       </w:tr>
     </w:tbl>`;
 
-    // 4. Main detailed results table (RTL visual order)
-    const colWidths = [460, 2380, 920, 1280, 680, 620, 680, 680, 1180, 1200]; // sums to 10080 dxa
+    const colWidths = [520, 2320, 920, 1280, 680, 620, 680, 680, 1180, 1200];
     const headers = ['ت', 'اسم الطالب', 'الشعبة', 'المادة', 'صحيح', 'خطأ', 'متروك', 'مزدوج', 'الدرجة', 'التقدير'];
     const headerRow = `<w:tr><w:trPr><w:tblHeader/></w:trPr>${headers.map((h, i) => wCell(h, {
       width: colWidths[i], fill: '141418', color: 'D4AF37', bold: true, size: 9.5,
@@ -506,12 +532,13 @@
     })).join('')}</w:tr>`;
 
     const bodyRows = rows.map((r, idx) => {
+      const displaySerial = r.serial ? r.serial : (idx + 1);
       const g = r.grade;
       const bg = idx % 2 === 1 ? 'FAF8F2' : 'FFFFFF';
       const passed = g.percentage >= 50;
       const vals = [
-        { t: String(idx + 1), bold: true },
-        { t: r.studentName || `طالب ${idx + 1}`, bold: true, align: 'right' },
+        { t: String(displaySerial), bold: true },
+        { t: r.studentName || `طالب ${displaySerial}`, bold: true, align: 'right' },
         { t: r.section || meta.section || '—' },
         { t: r.subject || meta.subject || '—' },
         { t: String(g.correctCount), color: '047857', bold: true },
@@ -532,38 +559,35 @@
     }).join('');
 
     const resultsTable = `<w:tbl>
-      <w:tblPr>
-        <w:bidiVisual/>
-        <w:tblW w:w="10080" w:type="dxa"/>
-        <w:tblLayout w:type="fixed"/>
-      </w:tblPr>
-      ${headerRow}
-      ${bodyRows}
+      <w:tblPr><w:bidiVisual/><w:tblW w:w="10080" w:type="dxa"/><w:tblLayout w:type="fixed"/></w:tblPr>
+      ${headerRow}${bodyRows}
     </w:tbl>`;
 
-    // 5. Optional per-question breakdown section
     let breakdownXml = '';
     if (includeBreakdown && rows.length > 0) {
-      const nameW = 2000;
-      const scoreW = 700;
+      const nameW = 2050;
+      const scoreW = 680;
       const qW = Math.floor((10080 - nameW - scoreW) / questionCount);
       const qNums = Array.from({ length: questionCount }, (_, i) => i + 1);
       const bHead = `<w:tr><w:trPr><w:tblHeader/></w:trPr>
-        ${wCell('الطالب / المفتاح', { width: nameW, fill: '141418', color: 'D4AF37', bold: true, size: 7.5, align: 'right', borderColor: '2A2A32', padLR: 40 })}
-        ${qNums.map((q) => wCell(`${q}(${answerKey[q] || '-'})`, { width: qW, fill: '141418', color: 'D4AF37', bold: true, size: 6.5, borderColor: '2A2A32', padLR: 15, padTB: 50 })).join('')}
-        ${wCell('الدرجة', { width: scoreW, fill: '141418', color: 'D4AF37', bold: true, size: 7, borderColor: '2A2A32', padLR: 25 })}
+        ${wCell('ت · الطالب / المفتاح', { width: nameW, fill: '141418', color: 'D4AF37', bold: true, size: 7.5, align: 'right', borderColor: '2A2A32', padLR: 40 })}
+        ${qNums.map((q) => wCell(`${q}(${optLabel(answerKey[q], lang)})`, { width: qW, fill: '141418', color: 'D4AF37', bold: true, size: 6.5, borderColor: '2A2A32', padLR: 12, padTB: 50 })).join('')}
+        ${wCell('الدرجة', { width: scoreW, fill: '141418', color: 'D4AF37', bold: true, size: 7, borderColor: '2A2A32', padLR: 20 })}
       </w:tr>`;
-      const bRows = rows.map((r, i) => `<w:tr>
-        ${wCell(`${i + 1}. ${r.studentName || `طالب ${i + 1}`}`, { width: nameW, fill: i % 2 ? 'FAF8F2' : 'FFFFFF', size: 7.5, bold: true, align: 'right', padLR: 40, padTB: 50 })}
-        ${r.grade.details.map((d) => {
-          let t = '-'; let f = 'FFFFFF'; let col = '64748B';
-          if (d.status === 'correct') { t = d.detected[0]; f = 'ECFDF5'; col = '047857'; }
-          else if (d.status === 'wrong') { t = d.detected[0]; f = 'FEF2F2'; col = 'B91C1C'; }
-          else if (d.status === 'double') { t = '×'; f = 'FFFBEB'; col = 'B45309'; }
-          return wCell(t, { width: qW, fill: f, color: col, bold: true, size: 7, padLR: 10, padTB: 45 });
-        }).join('')}
-        ${wCell(String(r.grade.score), { width: scoreW, fill: 'F5EFE0', bold: true, size: 7.5, padLR: 20, padTB: 45 })}
-      </w:tr>`).join('');
+      const bRows = rows.map((r, i) => {
+        const displaySerial = r.serial ? r.serial : (i + 1);
+        return `<w:tr>
+          ${wCell(`${displaySerial}. ${r.studentName || `طالب ${displaySerial}`}`, { width: nameW, fill: i % 2 ? 'FAF8F2' : 'FFFFFF', size: 7.5, bold: true, align: 'right', padLR: 40, padTB: 50 })}
+          ${r.grade.details.map((d) => {
+            let t = '-'; let f = 'FFFFFF'; let col = '64748B';
+            if (d.status === 'correct') { t = optLabel(d.detected[0], lang); f = 'ECFDF5'; col = '047857'; }
+            else if (d.status === 'wrong') { t = optLabel(d.detected[0], lang); f = 'FEF2F2'; col = 'B91C1C'; }
+            else if (d.status === 'double') { t = '×'; f = 'FFFBEB'; col = 'B45309'; }
+            return wCell(t, { width: qW, fill: f, color: col, bold: true, size: 7, padLR: 10, padTB: 45 });
+          }).join('')}
+          ${wCell(String(r.grade.score), { width: scoreW, fill: 'F5EFE0', bold: true, size: 7.5, padLR: 20, padTB: 45 })}
+        </w:tr>`;
+      }).join('');
 
       breakdownXml = `
         ${wParagraph('تفصيل إجابات الطلاب مقارنة بمفتاح الحل (× = تظليل مزدوج، - = متروك)', { bold: true, size: 10.5, spaceBefore: 240, spaceAfter: 80 })}
@@ -587,7 +611,7 @@
     ${metaTable}
     ${wParagraph('', { spaceAfter: 80 })}
     ${statsTable}
-    ${wParagraph('جدول درجات الطلاب التفصيلي', { bold: true, size: 11, spaceBefore: 220, spaceAfter: 90 })}
+    ${wParagraph('جدول درجات الطلاب التفصيلي (حسب التسلسل في القائمة)', { bold: true, size: 11, spaceBefore: 220, spaceAfter: 90 })}
     ${resultsTable}
     ${rulesNote}
     ${breakdownXml}
@@ -629,6 +653,7 @@
     getGradeLabel,
     computeStats,
     downloadBubbleSheetPDF,
+    downloadPersonalizedSheetsPDF,
     downloadReportPDF,
     downloadReportDOCX
   };

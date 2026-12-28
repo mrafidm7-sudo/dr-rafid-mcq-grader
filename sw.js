@@ -1,4 +1,4 @@
-const CACHE_NAME = 'dr-rafid-mcq-v2';
+const CACHE_NAME = 'dr-rafid-mcq-v3';
 const ASSETS = [
   './',
   './index.html',
@@ -6,6 +6,7 @@ const ASSETS = [
   './app.js',
   './omr.js',
   './export.js',
+  './roster.js',
   './sheet-template.js',
   './manifest.webmanifest',
   './icons/icon-192.png',

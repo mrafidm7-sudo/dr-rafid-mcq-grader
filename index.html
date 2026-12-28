@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <meta name="theme-color" content="#09090B">
-  <meta name="description" content="نظام Dr. MOHAMMED RAFID لتصحيح أوراق الامتحان MCQ (ببل شيت) بدقة عالية مع تقارير PDF و Word.">
+  <meta name="description" content="نظام Dr. MOHAMMED RAFID لتصحيح أوراق الامتحان MCQ (ببل شيت) بنماذج عربية وإنجليزية وتخصيص أوراق بأسماء الطلبة وتقارير PDF و Word.">
   <title>Dr. MOHAMMED RAFID | مصحح أوراق الامتحان MCQ</title>
 
   <!-- iPhone 16 / iOS PWA Configuration -->
@@ -64,12 +64,18 @@
         <h1 class="hero-doctor-name">Dr. MOHAMMED RAFID</h1>
         <div class="hero-divider"><span></span><i></i><span></span></div>
         <p class="hero-subtitle">برنامج تصحيح أوراق الامتحان (MCQ)</p>
-        <p class="hero-caption">اختر عدد أسئلة نموذج الامتحان للبدء بالتصحيح الإلكتروني</p>
+        <p class="hero-caption">اختر لغة الاختيارات وعدد أسئلة نموذج الامتحان للبدء</p>
       </section>
 
       <div class="section-label">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
-        نماذج التصحيح المعتمدة
+        نماذج التصحيح المعتمدة (A/B/C/D و أ/ب/ج/د)
+      </div>
+
+      <!-- Option Language Switcher -->
+      <div class="lang-toggle" role="tablist" aria-label="لغة الاختيارات">
+        <button type="button" class="lang-toggle-btn active" data-lang="en" id="home-lang-en">اختيارات (A, B, C, D)</button>
+        <button type="button" class="lang-toggle-btn" data-lang="ar" id="home-lang-ar">اختيارات (أ، ب، ج، د)</button>
       </div>
 
       <div class="model-list">
@@ -77,7 +83,7 @@
           <div class="model-count-badge"><strong>10</strong><span>أسئلة</span></div>
           <div class="model-info">
             <h2 class="model-title">تصحيح أسئلة MCQ — 10 أسئلة</h2>
-            <p class="model-desc">أربع اختيارات (A, B, C, D) · الدرجة الكلية: 10 درجات</p>
+            <p class="model-desc" id="model-desc-10">أربع اختيارات (A, B, C, D) · الدرجة الكلية: 10 درجات</p>
           </div>
           <span class="model-arrow">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>
@@ -88,7 +94,7 @@
           <div class="model-count-badge"><strong>20</strong><span>سؤالاً</span></div>
           <div class="model-info">
             <h2 class="model-title">تصحيح أسئلة MCQ — 20 سؤالاً</h2>
-            <p class="model-desc">أربع اختيارات (A, B, C, D) · الدرجة الكلية: 20 درجة</p>
+            <p class="model-desc" id="model-desc-20">أربع اختيارات (A, B, C, D) · الدرجة الكلية: 20 درجة</p>
           </div>
           <span class="model-arrow">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>
@@ -99,7 +105,7 @@
           <div class="model-count-badge"><strong>25</strong><span>سؤالاً</span></div>
           <div class="model-info">
             <h2 class="model-title">تصحيح أسئلة MCQ — 25 سؤالاً</h2>
-            <p class="model-desc">أربع اختيارات (A, B, C, D) · الدرجة الكلية: 25 درجة</p>
+            <p class="model-desc" id="model-desc-25">أربع اختيارات (A, B, C, D) · الدرجة الكلية: 25 درجة</p>
           </div>
           <span class="model-arrow">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>
@@ -108,9 +114,13 @@
       </div>
 
       <div class="home-utilities">
+        <button type="button" class="utility-btn utility-btn-accent" id="btn-open-roster">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+          إدراج أسماء الطلبة وطباعة أوراقهم (PDF)
+        </button>
         <button type="button" class="utility-btn" id="btn-open-templates">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9V2h12v7"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
-          طباعة نموذج ببل شيت
+          نماذج فارغة للطباعة (6)
         </button>
         <button type="button" class="utility-btn" id="btn-open-history">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3v5h5"/><path d="M3.05 13A9 9 0 1 0 6 5.3L3 8"/><path d="M12 7v5l4 2"/></svg>
@@ -121,12 +131,13 @@
       <section class="rules-card">
         <h3>
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
-          قواعد التصحيح المعتمدة تلقائياً
+          قواعد التصحيح والتعرّف التلقائي على الطلبة
         </h3>
         <ol class="rules-list">
           <li>ترك السؤال دون إجابة (فراغ) يُحتسب <strong>صفر</strong>.</li>
           <li>التظليل المزدوج أو الخاطئ للسؤال يُحتسب <strong>صفر</strong>.</li>
           <li>درجة واحدة فقط لكل إجابة صحيحة واحدة مطابقة لمفتاح الحل.</li>
+          <li>الأوراق المطبوعة بأسماء الطلبة تحتوي على <strong>باركود تسلسلي</strong> يتعرّف تلقائياً على اسم الطالب وتسلسله عند المسح الضوئي.</li>
         </ol>
       </section>
     </main>
@@ -136,8 +147,9 @@
       <div class="panel">
         <h2 class="panel-title">
           <span>بيانات الامتحان للتقرير</span>
+          <span id="upload-lang-pill" class="topbar-model-badge" style="font-size:0.72rem;">A, B, C, D</span>
         </h2>
-        <p class="panel-sub">تُضاف هذه البيانات تلقائياً في ترويسة التقرير النهائي (PDF / Word)، ويمكن تعديل اسم الطالب وشعبته لكل ورقة لاحقاً.</p>
+        <p class="panel-sub">تُضاف هذه البيانات في ترويسة التقرير النهائي (PDF / Word)، وتُستبدل تلقائياً باسم الطالب وتسلسله عند قراءة الباركود.</p>
         <div class="form-grid">
           <div class="form-field full">
             <label for="meta-subject">المادة الدراسية</label>
@@ -152,6 +164,27 @@
             <input type="date" class="input" id="meta-date">
           </div>
         </div>
+      </div>
+
+      <!-- Optional Active Roster Matcher -->
+      <div class="panel">
+        <h2 class="panel-title">
+          <span>ربط قائمة أسماء الطلبة (للتعرّف التلقائي)</span>
+        </h2>
+        <p class="panel-sub">إذا كنت قد طبعت الأوراق بأسماء الطلبة من التطبيق، اختر قائمة الشعبة المحفوظة هنا أو ارفع ملفها (Word/PDF) ليظهر اسم كل طالب وتسلسله تلقائياً بدلاً من «طالب 6».</p>
+        <div class="form-grid">
+          <div class="form-field full">
+            <select id="upload-roster-select" class="input">
+              <option value="">تعرّف تلقائي من القوائم المحفوظة في الهاتف</option>
+            </select>
+          </div>
+        </div>
+        <div style="display:flex;gap:8px;margin-top:8px;">
+          <input type="file" id="input-upload-roster" accept=".docx,.pdf,.txt,.csv,application/pdf" class="hidden">
+          <button type="button" class="btn btn-dark btn-sm" id="btn-upload-roster-inline" style="flex:1;">استيراد قائمة (Word / PDF)</button>
+          <button type="button" class="btn btn-ghost btn-sm" id="btn-rematch-barcodes">إعادة مطابقة</button>
+        </div>
+        <div id="upload-roster-status" class="roster-banner hidden"></div>
       </div>
 
       <div class="panel">
@@ -185,7 +218,7 @@
         </div>
 
         <div class="demo-strip">
-          <span>تريد اختبار الدقة فوراً قبل مسح الأوراق الحقيقية؟</span>
+          <span>تريد اختبار قراءة الأسماء بالباركود ودقة التصحيح فوراً؟</span>
           <button type="button" class="btn btn-dark btn-sm" id="btn-load-demo">تجربة بنماذج جاهزة</button>
         </div>
 
@@ -219,7 +252,7 @@
         <div class="progress-bar-track"><div class="progress-bar-fill" id="key-progress-fill"></div></div>
 
         <div class="quick-key-bar">
-          <input type="text" class="input" id="quick-key-input" placeholder="إدخال سريع: مثال ABCDAC..." autocomplete="off">
+          <input type="text" class="input" id="quick-key-input" placeholder="إدخال سريع: مثال ABCD أو ابجد..." autocomplete="off">
           <button type="button" class="btn btn-dark btn-sm" id="btn-apply-quick-key">تطبيق</button>
         </div>
 
@@ -274,7 +307,16 @@
           <span>نتائج الطلاب التفصيلية</span>
           <button type="button" class="btn btn-ghost btn-sm" id="btn-edit-key-from-results">تعديل المفتاح</button>
         </h2>
-        <p class="panel-sub">اضغط على أي طالب لمراجعة ورقته المصححة بصرياً، وتأكيد أو تعديل <strong>الاسم والشعبة والمادة</strong> من أعلى الورقة.</p>
+        <p class="panel-sub">اضغط على أي طالب لمراجعة ورقته المصححة بصرياً، وتأكيد أو تعديل <strong>التسلسل والاسم والشعبة والمادة</strong>.</p>
+
+        <div class="sort-bar">
+          <span>ترتيب العرض:</span>
+          <div class="sort-pills">
+            <button type="button" class="sort-pill active" data-sort="serial">التسلسل</button>
+            <button type="button" class="sort-pill" data-sort="name">الاسم</button>
+            <button type="button" class="sort-pill" data-sort="score">الدرجة</button>
+          </div>
+        </div>
 
         <div class="sensitivity-box">
           <div class="sensitivity-box-top">
@@ -310,15 +352,19 @@
         </div>
 
         <div class="form-grid" style="margin-bottom:14px;">
-          <div class="form-field full">
-            <label for="inspect-name">اسم الطالب</label>
-            <input type="text" class="input" id="inspect-name" placeholder="اكتب اسم الطالب الثلاثي">
+          <div class="form-field">
+            <label for="inspect-serial">التسلسل (ت)</label>
+            <input type="number" min="1" max="4095" class="input" id="inspect-serial" placeholder="مثال: 1">
           </div>
           <div class="form-field">
             <label for="inspect-section">الشعبة</label>
             <input type="text" class="input" id="inspect-section" placeholder="مثال: A">
           </div>
-          <div class="form-field">
+          <div class="form-field full">
+            <label for="inspect-name">اسم الطالب</label>
+            <input type="text" class="input" id="inspect-name" placeholder="اكتب اسم الطالب الثلاثي">
+          </div>
+          <div class="form-field full">
             <label for="inspect-subject">المادة الدراسية</label>
             <input type="text" class="input" id="inspect-subject" placeholder="المادة">
           </div>
@@ -360,6 +406,136 @@
     </div>
   </div>
 
+  <!-- ==================== MODAL: ROSTER & PERSONALIZED SHEETS GENERATOR ==================== -->
+  <div class="modal-backdrop" id="modal-roster" role="dialog" aria-modal="true">
+    <div class="modal-sheet">
+      <div class="modal-head">
+        <h3>تجهيز أوراق إجابة بأسماء الطلبة وتسلسلهم</h3>
+        <button type="button" class="icon-btn" id="btn-close-roster" aria-label="إغلاق">✕</button>
+      </div>
+      <div class="modal-body">
+        <p class="panel-sub" style="margin-bottom:12px;">ارفع قائمة أسماء الشعبة بصيغة <strong>Word (.docx)</strong> أو <strong>PDF</strong> (أو الصق الأسماء). سيطبع البرنامج اسم كل طالب وتسلسله + باركود تلقائي على ورقته ويصدرها لك في ملف PDF واحد جاهز للطباعة والتوزيع.</p>
+
+        <div class="form-grid" style="margin-bottom:10px;">
+          <div class="form-field">
+            <label for="roster-model">عدد الأسئلة (النموذج)</label>
+            <select id="roster-model" class="input">
+              <option value="10">10 أسئلة (4 اختيارات)</option>
+              <option value="20">20 سؤالاً (4 اختيارات)</option>
+              <option value="25">25 سؤالاً (4 اختيارات)</option>
+            </select>
+          </div>
+          <div class="form-field">
+            <label for="roster-lang">لغة الاختيارات</label>
+            <select id="roster-lang" class="input">
+              <option value="en">A, B, C, D (إنجليزي)</option>
+              <option value="ar">أ، ب، ج، د (عربي)</option>
+            </select>
+          </div>
+          <div class="form-field">
+            <label for="roster-subject">المادة الدراسية</label>
+            <input type="text" class="input" id="roster-subject" placeholder="مثال: التشريح الطبي">
+          </div>
+          <div class="form-field">
+            <label for="roster-section">الشعبة / الكروب</label>
+            <input type="text" class="input" id="roster-section" placeholder="مثال: A أو صباحي">
+          </div>
+          <div class="form-field full">
+            <label for="roster-date">تاريخ الامتحان</label>
+            <input type="date" class="input" id="roster-date">
+          </div>
+        </div>
+
+        <input type="file" id="input-roster-file" accept=".docx,.pdf,.txt,.csv,application/pdf" class="hidden">
+        <div class="upload-actions" style="margin-bottom:8px;">
+          <button type="button" class="btn btn-dark" id="btn-pick-roster-file" style="grid-column:1 / -1;">
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><path d="M12 18v-6"/><path d="m9 15 3-3 3 3"/></svg>
+            رفع ملف الأسماء (Word .docx أو PDF)
+          </button>
+        </div>
+
+        <div class="form-field" style="margin-bottom:8px;">
+          <label for="roster-paste">أو الصق الأسماء مباشرة (اسم في كل سطر — مثال: 1. زينب محمد جاسم)</label>
+          <textarea class="input" id="roster-paste" rows="3" placeholder="1. زينب محمد جاسم&#10;2. علي حسن كريم&#10;3. مصطفى عادل حسين"></textarea>
+        </div>
+        <div style="display:flex;gap:8px;margin-bottom:10px;">
+          <button type="button" class="btn btn-dark btn-sm" id="btn-parse-paste" style="flex:1;">إدراج الأسماء الملصقة</button>
+          <button type="button" class="btn btn-ghost btn-sm" id="btn-add-student-row">+ طالب</button>
+          <button type="button" class="btn btn-ghost btn-sm" id="btn-clear-roster">مسح</button>
+        </div>
+
+        <div id="roster-parse-alert" class="roster-banner hidden"></div>
+
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-top:10px;font-size:0.82rem;">
+          <strong style="color:var(--gold-light);">معاينة وتعديل قائمة الطلبة</strong>
+          <span id="roster-count-badge" style="color:var(--text-secondary);">0 طالب</span>
+        </div>
+
+        <div class="roster-table-wrap">
+          <table class="roster-table" id="roster-table">
+            <thead>
+              <tr>
+                <th style="width:62px;">ت</th>
+                <th>اسم الطالب</th>
+                <th style="width:82px;">الشعبة</th>
+                <th style="width:36px;"></th>
+              </tr>
+            </thead>
+            <tbody id="roster-tbody">
+              <tr><td colspan="4" class="empty-state" style="padding:16px;">ارفع ملف Word / PDF أو الصق الأسماء لتظهر هنا.</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div id="saved-rosters-section" style="margin-top:14px;">
+          <div style="font-size:0.8rem;color:var(--gold);font-weight:700;margin-bottom:6px;">القوائم المحفوظة سابقاً على الهاتف:</div>
+          <div id="saved-rosters-list"></div>
+        </div>
+      </div>
+      <div class="modal-foot">
+        <button type="button" class="btn btn-dark" id="btn-save-roster-only">حفظ القائمة</button>
+        <button type="button" class="btn btn-gold" id="btn-generate-personalized-pdf">إصدار ملف PDF للطباعة</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL: PRINT 6 BLANK BUBBLE SHEET TEMPLATES ==================== -->
+  <div class="modal-backdrop" id="modal-templates" role="dialog" aria-modal="true">
+    <div class="modal-sheet">
+      <div class="modal-head">
+        <h3>نماذج ببل شيت جاهزة للطباعة (6 نماذج)</h3>
+        <button type="button" class="icon-btn" id="btn-close-templates" aria-label="إغلاق">✕</button>
+      </div>
+      <div class="modal-body">
+        <p class="panel-sub">جميع النماذج مصممة بمربعات محاذاة في الزوايا الأربع لأعلى دقة تصحيح تلقائي من PDF أو كاميرا الآيفون.</p>
+        <div class="form-field" style="margin-bottom:10px;">
+          <label for="tpl-subject">اسم المادة (اختياري يُطبع على الورقة)</label>
+          <input type="text" class="input" id="tpl-subject" placeholder="يُترك فارغاً إن أردت تعبئته يدوياً">
+        </div>
+
+        <div class="tpl-group-title">اختيارات إنجليزية (A, B, C, D)</div>
+        <div class="tpl-grid">
+          <button type="button" class="btn btn-dark" data-print-tpl="10" data-tpl-lang="en">تحميل PDF — 10 أسئلة (A, B, C, D)</button>
+          <button type="button" class="btn btn-dark" data-print-tpl="20" data-tpl-lang="en">تحميل PDF — 20 سؤالاً (A, B, C, D)</button>
+          <button type="button" class="btn btn-dark" data-print-tpl="25" data-tpl-lang="en">تحميل PDF — 25 سؤالاً (A, B, C, D)</button>
+        </div>
+
+        <div class="tpl-group-title">اختيارات عربية (أ، ب، ج، د)</div>
+        <div class="tpl-grid">
+          <button type="button" class="btn btn-dark" data-print-tpl="10" data-tpl-lang="ar">تحميل PDF — 10 أسئلة (أ، ب، ج، د)</button>
+          <button type="button" class="btn btn-dark" data-print-tpl="20" data-tpl-lang="ar">تحميل PDF — 20 سؤالاً (أ، ب، ج، د)</button>
+          <button type="button" class="btn btn-dark" data-print-tpl="25" data-tpl-lang="ar">تحميل PDF — 25 سؤالاً (أ، ب، ج، د)</button>
+        </div>
+
+        <div style="margin-top:16px;padding-top:14px;border-top:1px solid rgba(212,175,55,0.18);">
+          <button type="button" class="btn btn-gold" id="btn-templates-to-roster" style="width:100%;">
+            طباعة الأوراق بأسماء الطلبة وتسلسلهم (PDF)
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- ==================== MODAL: CUSTOM 4-CORNER CALIBRATION ==================== -->
   <div class="modal-backdrop" id="modal-calib" role="dialog" aria-modal="true">
     <div class="modal-sheet">
@@ -368,7 +544,7 @@
         <button type="button" class="icon-btn" id="btn-close-calib" aria-label="إغلاق">✕</button>
       </div>
       <div class="modal-body">
-        <p class="panel-sub" style="margin-bottom:10px;">اسحب النقاط الذهبية الأربع لتُحيط <strong>بدوائر الإجابات فقط</strong> (بدون الأرقام الجانبية إن أمكن). ستُطبق المعايرة على الأوراق الخارجية تلقائياً.</p>
+        <p class="panel-sub" style="margin-bottom:10px;">اسحب النقاط الذهبية الأربع لتُحيط <strong>بدوائر الإجابات فقط</strong>. ستُطبق المعايرة على الأوراق الخارجية تلقائياً.</p>
         <div class="form-grid" style="margin-bottom:10px;">
           <div class="form-field">
             <label for="calib-cols">عدد الأعمدة</label>
@@ -381,7 +557,7 @@
             <label for="calib-dir">ترتيب الاختيارات</label>
             <select id="calib-dir" class="input">
               <option value="ltr">A B C D (يسار لليمين)</option>
-              <option value="rtl">D C B A (يمين ليسار)</option>
+              <option value="rtl">أ ب ج د / D C B A (يمين ليسار)</option>
             </select>
           </div>
         </div>
@@ -392,28 +568,6 @@
       <div class="modal-foot">
         <button type="button" class="btn btn-dark" id="btn-close-calib-2">إلغاء</button>
         <button type="button" class="btn btn-gold" id="btn-apply-calib">اعتماد وإعادة التصحيح</button>
-      </div>
-    </div>
-  </div>
-
-  <!-- ==================== MODAL: PRINT BUBBLE SHEET TEMPLATES ==================== -->
-  <div class="modal-backdrop" id="modal-templates" role="dialog" aria-modal="true">
-    <div class="modal-sheet">
-      <div class="modal-head">
-        <h3>طباعة نماذج ببل شيت معتمدة</h3>
-        <button type="button" class="icon-btn" id="btn-close-templates" aria-label="إغلاق">✕</button>
-      </div>
-      <div class="modal-body">
-        <p class="panel-sub">هذه النماذج مصممة بمربعات محاذاة في الزوايا الأربع لتحقيق أعلى دقة تصحيح تلقائي من PDF أو من كاميرا الآيفون مباشرة.</p>
-        <div class="form-field" style="margin-bottom:12px;">
-          <label for="tpl-subject">اسم المادة (اختياري يُطبع على الورقة)</label>
-          <input type="text" class="input" id="tpl-subject" placeholder="يُترك فارغاً إن أردت تعبئته يدوياً">
-        </div>
-        <div class="model-list">
-          <button type="button" class="btn btn-dark" data-print-tpl="10">تحميل PDF — نموذج 10 أسئلة (A4)</button>
-          <button type="button" class="btn btn-dark" data-print-tpl="20">تحميل PDF — نموذج 20 سؤالاً (A4)</button>
-          <button type="button" class="btn btn-dark" data-print-tpl="25">تحميل PDF — نموذج 25 سؤالاً (A4)</button>
-        </div>
       </div>
     </div>
   </div>
@@ -446,6 +600,7 @@
   <!-- App Modules -->
   <script src="./sheet-template.js"></script>
   <script src="./omr.js"></script>
+  <script src="./roster.js"></script>
   <script src="./export.js"></script>
   <script src="./app.js"></script>
 </body>

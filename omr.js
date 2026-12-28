@@ -4,14 +4,15 @@
  * Features:
  *   1. Adaptive 4-corner solid black square fiducial detector (connected components per quadrant).
  *   2. Exact projective homography perspective warp into canonical 1240 x 1754 coordinates.
- *   3. Ring-normalized bubble fill scoring (immune to shadows, faint printed letters & lighting shifts).
- *   4. Strict scoring rules:
+ *   3. 20-bit Optical ID Barcode decoder (reads Student Serial #, Exam Model & Option Language).
+ *   4. Ring-normalized bubble fill scoring (supports BOTH English A/B/C/D and Arabic أ/ب/ج/د layouts).
+ *   5. Strict scoring rules:
  *        - Blank question        => 0
  *        - Double-shaded mark    => 0
  *        - Wrong single mark     => 0
  *        - Correct single mark   => 1
- *   5. Support for custom external bubble sheets using user-calibrated 4-corner grid.
- *   6. Annotated visual inspection overlay + student info box cropping.
+ *   6. Support for custom external bubble sheets using user-calibrated 4-corner grid.
+ *   7. Annotated visual inspection overlay + student info box cropping.
  */
 (function (global) {
   'use strict';
@@ -30,15 +31,11 @@
   function toGrayscale(rgba, w, h) {
     const gray = new Uint8Array(w * h);
     for (let i = 0, p = 0; i < gray.length; i++, p += 4) {
-      // Standard luminance weighting
       gray[i] = (rgba[p] * 77 + rgba[p + 1] * 150 + rgba[p + 2] * 29) >> 8;
     }
     return gray;
   }
 
-  /**
-   * Computes Otsu global luminance threshold on a grayscale buffer (sampled for speed).
-   */
   function otsuThreshold(gray) {
     const hist = new Int32Array(256);
     const step = gray.length > 300000 ? 4 : 1;
@@ -72,10 +69,6 @@
     return threshold;
   }
 
-  /**
-   * Finds the best solid square black fiducial marker inside a quadrant region of the image.
-   * Uses BFS connected components on downscaled dark pixels for speed & robustness.
-   */
   function findMarkerInRegion(gray, w, h, x0, y0, x1, y1, thresh, scaleFactor) {
     const rw = x1 - x0;
     const rh = y1 - y0;
@@ -95,7 +88,6 @@
         if (visited[idx]) continue;
         if (gray[gy + x0 + lx] >= thresh) continue;
 
-        // BFS flood fill
         let head = 0;
         queueX.length = 0;
         queueY.length = 0;
@@ -119,7 +111,6 @@
           if (cy < minY) minY = cy;
           if (cy > maxY) maxY = cy;
 
-          // 4-connected neighbors
           if (cx > 0) {
             const ni = cy * rw + (cx - 1);
             if (!visited[ni] && gray[(y0 + cy) * w + (x0 + cx - 1)] < thresh) {
@@ -154,41 +145,25 @@
         const fillRatio = count / bboxArea;
         const aspect = Math.min(bw, bh) / Math.max(bw, bh);
 
-        // Reject elongated lines or hollow borders/frames
         if (fillRatio < 0.72 || aspect < 0.68) continue;
 
-        // Avoid black border scanner edge strips right on pixel 0
         const centroidX = x0 + sumX / count;
         const centroidY = y0 + sumY / count;
 
-        // Favor high solidity, squareness, and proximity to the actual corner anchor
         const score = fillRatio * 1.4 + aspect * 1.2 + Math.min(count / (900 * scaleFactor * scaleFactor), 1.0) * 0.5;
         if (score > bestScore) {
           bestScore = score;
-          best = {
-            x: centroidX,
-            y: centroidY,
-            area: count,
-            bw,
-            bh,
-            fillRatio,
-            aspect
-          };
+          best = { x: centroidX, y: centroidY, area: count, bw, bh, fillRatio, aspect };
         }
       }
     }
     return best;
   }
 
-  /**
-   * Detects the 4 corner fiducial squares on an uploaded sheet image.
-   * Returns { tl, tr, br, bl } in full image coordinates, or null if not found reliably.
-   */
   function detectFiducials(sourceCanvas) {
     const sw = sourceCanvas.width;
     const sh = sourceCanvas.height;
 
-    // Work on a downscaled copy (~620px wide) for ultra-fast detection
     const targetW = Math.min(620, sw);
     const scaleFactor = targetW / sw;
     const dw = Math.round(sw * scaleFactor);
@@ -201,7 +176,6 @@
     dctx.drawImage(sourceCanvas, 0, 0, dw, dh);
     const gray = toGrayscale(dctx.getImageData(0, 0, dw, dh).data, dw, dh);
 
-    // Slightly conservative threshold so dark squares stay crisp even on gray scans
     const baseThresh = otsuThreshold(gray);
     const thresh = Math.min(145, Math.max(60, Math.round(baseThresh * 0.85)));
 
@@ -215,13 +189,9 @@
 
     if (!tl || !tr || !bl || !br) return null;
 
-    // Validate area consistency across all 4 markers
     const areas = [tl.area, tr.area, bl.area, br.area];
-    const minA = Math.min(...areas);
-    const maxA = Math.max(...areas);
-    if (maxA > minA * 3.0) return null;
+    if (Math.max(...areas) > Math.min(...areas) * 3.0) return null;
 
-    // Validate quadrilateral spans a substantial fraction of the sheet
     const topW = Math.hypot(tr.x - tl.x, tr.y - tl.y);
     const botW = Math.hypot(br.x - bl.x, br.y - bl.y);
     const leftH = Math.hypot(bl.x - tl.x, bl.y - tl.y);
@@ -239,9 +209,6 @@
     };
   }
 
-  /**
-   * Solves an 8x8 linear system Ax = b via Gaussian elimination with partial pivoting.
-   */
   function solve8x8(A, b) {
     const n = 8;
     const M = A.map((row, i) => row.concat([b[i]]));
@@ -273,9 +240,6 @@
     return x;
   }
 
-  /**
-   * Computes 3x3 homography matrix mapping dst canonical points (x,y) -> src image points (u,v).
-   */
   function computeHomography(dstPts, srcPts) {
     const A = [];
     const b = [];
@@ -294,9 +258,6 @@
     return [h[0], h[1], h[2], h[3], h[4], h[5], h[6], h[7], 1];
   }
 
-  /**
-   * Warps a source canvas into canonical PAGE_W x PAGE_H space using bilinear sampling.
-   */
   function warpToCanonical(sourceCanvas, detectedCorners) {
     const sw = sourceCanvas.width;
     const sh = sourceCanvas.height;
@@ -366,9 +327,65 @@
   }
 
   /**
-   * Measures normalized fill darkness of a single bubble using ring-based paper reference.
-   * Returns value in [0..1] where 0 = blank white paper and 1 = solid black ink.
+   * Decodes the 20-bit optical ID barcode strip printed at the top center of canonical sheets.
+   * Returns { serial, model, lang } when both sentinels & checksum pass, or null.
    */
+  function decodeSheetBarcode(alignedCanvas) {
+    if (!T.BARCODE || !T.decodeBarcodeBits) return null;
+    const B = T.BARCODE;
+    const ctx = alignedCanvas.getContext('2d', { willReadFrequently: true });
+    const bandY = Math.max(0, Math.floor(B.yCenter - B.cellH));
+    const bandH = Math.min(alignedCanvas.height - bandY, Math.ceil(B.cellH * 2));
+    const bandX = Math.max(0, Math.floor(B.xStart - 20));
+    const bandW = Math.min(alignedCanvas.width - bandX, Math.ceil(B.totalSlots * B.stepX + 40));
+
+    const data = ctx.getImageData(bandX, bandY, bandW, bandH).data;
+    const gray = toGrayscale(data, bandW, bandH);
+
+    // Measure average luminance of each slot's central core
+    const slotLums = [];
+    for (let idx = 0; idx < B.totalSlots; idx++) {
+      const cx = (B.xStart + idx * B.stepX + B.cellW / 2) - bandX;
+      const cy = B.yCenter - bandY;
+      const halfW = B.cellW * 0.28;
+      const halfH = B.cellH * 0.28;
+      let sum = 0;
+      let count = 0;
+      for (let y = Math.floor(cy - halfH); y <= Math.ceil(cy + halfH); y++) {
+        if (y < 0 || y >= bandH) continue;
+        for (let x = Math.floor(cx - halfW); x <= Math.ceil(cx + halfW); x++) {
+          if (x < 0 || x >= bandW) continue;
+          sum += gray[y * bandW + x];
+          count++;
+        }
+      }
+      slotLums.push(count > 0 ? sum / count : 255);
+    }
+
+    // Estimate paper white reference from the strip just below the barcode cells
+    const minLum = Math.min(...slotLums);
+    const refY = Math.min(bandH - 1, Math.round(B.yCenter - bandY + B.cellH * 0.72));
+    let paperSum = 0;
+    let paperCount = 0;
+    for (let x = 10; x < bandW - 10; x += 4) {
+      paperSum += gray[refY * bandW + x];
+      paperCount++;
+    }
+    const paperLum = paperCount > 0 ? paperSum / paperCount : Math.max(...slotLums);
+
+    // If contrast between darkest and paper is tiny, no barcode is printed on this sheet
+    if (paperLum - minLum < 75) return null;
+
+    const cutoff = minLum + (paperLum - minLum) * 0.5;
+    const bitsAll = slotLums.map((l) => (l < cutoff ? 1 : 0));
+
+    // Verify left & right sentinel blocks
+    if (bitsAll[0] !== 1 || bitsAll[B.totalSlots - 1] !== 1) return null;
+
+    const payloadBits = bitsAll.slice(1, B.totalSlots - 1);
+    return T.decodeBarcodeBits(payloadBits);
+  }
+
   function measureBubbleFill(gray, w, h, cx, cy, r) {
     const innerR = r * 0.68;
     const innerR2 = innerR * innerR;
@@ -382,7 +399,7 @@
     const minY = Math.max(0, Math.floor(cy - ringOutR));
     const maxY = Math.min(h - 1, Math.ceil(cy + ringOutR));
 
-    let ringSamples = [];
+    const ringSamples = [];
     let innerSum = 0;
     let innerCount = 0;
 
@@ -404,7 +421,6 @@
 
     if (innerCount === 0) return 0;
 
-    // Use 75th percentile of outer ring as local clean paper brightness (ignores printed borders/text)
     let paperLum = 240;
     if (ringSamples.length > 10) {
       ringSamples.sort((a, b) => a - b);
@@ -415,7 +431,6 @@
     const innerMean = innerSum / innerCount;
     const meanDarkness = Math.max(0, Math.min(1, (paperLum - innerMean) / paperLum));
 
-    // Dark pixel ratio inside inner circle catches partial heavy shading accurately
     const pixelCut = paperLum * 0.68;
     let darkCount = 0;
     for (let y = Math.max(0, Math.floor(cy - innerR)); y <= Math.min(h - 1, Math.ceil(cy + innerR)); y++) {
@@ -431,18 +446,12 @@
     }
     const darkRatio = darkCount / innerCount;
 
-    // Balanced blend gives clean separation between faint letter prints (<0.09) and shaded marks (>0.30)
     return Number((meanDarkness * 0.55 + darkRatio * 0.45).toFixed(4));
   }
 
-  /**
-   * Prepares a sheet image once: loads onto canvas, tries fiducial auto-alignment,
-   * crops the student header box, and caches a compact image URL for fast re-grading.
-   */
   async function analyzeSheetImage(dataUrl, rotationDeg = 0) {
     const img = await loadImage(dataUrl);
 
-    // Draw image with optional user rotation, capped at sensible max dimension for iPhone memory
     const maxDim = 1800;
     const rotRad = ((rotationDeg % 360) * Math.PI) / 180;
     const swap = Math.abs(rotationDeg % 180) === 90;
@@ -466,16 +475,17 @@
     const corners = detectFiducials(srcCanvas);
     let alignedCanvas = srcCanvas;
     let alignedMode = 'unaligned';
+    let barcode = null;
 
     if (corners) {
       const warped = warpToCanonical(srcCanvas, corners);
       if (warped) {
         alignedCanvas = warped;
         alignedMode = 'auto';
+        barcode = decodeSheetBarcode(warped);
       }
     }
 
-    // Crop student info header box for visual reading during review
     let headerCropUrl = null;
     if (alignedMode === 'auto') {
       const hc = document.createElement('canvas');
@@ -488,7 +498,6 @@
       );
       headerCropUrl = hc.toDataURL('image/jpeg', 0.85);
     } else {
-      // For external sheets, crop top 22% as likely student name band
       const cropH = Math.round(alignedCanvas.height * 0.22);
       const hc = document.createElement('canvas');
       hc.width = alignedCanvas.width;
@@ -503,6 +512,7 @@
 
     return {
       alignedMode,
+      barcode, // { serial, model, lang } or null
       width: alignedCanvas.width,
       height: alignedCanvas.height,
       alignedCanvas,
@@ -512,22 +522,15 @@
     };
   }
 
-  /**
-   * Grades a prepared sheet canvas against an answerKey using strict rules.
-   *
-   * @param {HTMLCanvasElement} canvas - Canonical warped canvas (auto) or source canvas (custom grid)
-   * @param {number} questionCount - 10, 20, or 25
-   * @param {Object} answerKey - { 1: 'A', 2: 'C', ... }
-   * @param {Object} options - { threshold, customGrid, overrides }
-   */
   function gradeSheetCanvas(canvas, questionCount, answerKey, options) {
     const opts = options || {};
     const threshold = typeof opts.threshold === 'number' ? opts.threshold : 0.28;
-    const overrides = opts.overrides || {}; // { qNum: 'A'|'B'|'C'|'D'|'blank'|'double' }
+    const overrides = opts.overrides || {};
+    const lang = opts.lang === 'ar' ? 'ar' : 'en';
 
     const layout = opts.customGrid
-      ? T.buildCustomGrid(questionCount, opts.customGrid.corners, opts.customGrid)
-      : T.getLayout(questionCount);
+      ? T.buildCustomGrid(questionCount, opts.customGrid.corners, { ...opts.customGrid, lang })
+      : T.getLayout(questionCount, lang);
 
     const w = canvas.width;
     const h = canvas.height;
@@ -562,41 +565,24 @@
         isOverridden = true;
         const ov = overrides[qItem.q];
         if (ov === 'blank') {
-          detected = [];
-          status = 'blank';
-          points = 0;
+          detected = []; status = 'blank'; points = 0;
         } else if (ov === 'double') {
-          detected = ['?', '?'];
-          status = 'double';
-          points = 0;
+          detected = ['?', '?']; status = 'double'; points = 0;
         } else {
           detected = [ov];
-          if (ov === correctAns) {
-            status = 'correct';
-            points = 1;
-          } else {
-            status = 'wrong';
-            points = 0;
-          }
+          if (ov === correctAns) { status = 'correct'; points = 1; }
+          else { status = 'wrong'; points = 0; }
         }
       } else {
         detected = filled;
         if (filled.length === 0) {
-          // Rule 1: Left blank => 0
-          status = 'blank';
-          points = 0;
+          status = 'blank'; points = 0;
         } else if (filled.length >= 2) {
-          // Rule 2: Double-shaded => 0
-          status = 'double';
-          points = 0;
+          status = 'double'; points = 0;
         } else if (filled[0] === correctAns) {
-          // Rule 3: Single correct mark => 1 point only
-          status = 'correct';
-          points = 1;
+          status = 'correct'; points = 1;
         } else {
-          // Rule 2: Wrong mark => 0
-          status = 'wrong';
-          points = 0;
+          status = 'wrong'; points = 0;
         }
       }
 
@@ -619,7 +605,8 @@
 
     return {
       totalQuestions: questionCount,
-      score: correctCount, // Strictly 1 point per correct answer
+      lang,
+      score: correctCount,
       maxScore: questionCount,
       percentage: Math.round((correctCount / questionCount) * 1000) / 10,
       correctCount,
@@ -631,16 +618,14 @@
     };
   }
 
-  /**
-   * Renders a sheet image with color-coded OMR verification rings onto a target canvas.
-   */
   function drawVerificationOverlay(targetCanvas, baseCanvas, gradeResult) {
     targetCanvas.width = baseCanvas.width;
     targetCanvas.height = baseCanvas.height;
     const ctx = targetCanvas.getContext('2d');
     ctx.drawImage(baseCanvas, 0, 0);
 
-    // Subtle alignment border for visual confirmation
+    const isAr = gradeResult.layout && gradeResult.layout.lang === 'ar';
+
     if (!gradeResult.layout.custom) {
       ctx.strokeStyle = 'rgba(212, 175, 55, 0.75)';
       ctx.lineWidth = 4;
@@ -723,10 +708,10 @@
         }
       });
 
-      // Small score badge next to question's last option
-      const lastOpt = d.options[d.options.length - 1];
-      const bx = lastOpt.x + lastOpt.r + 22;
-      const by = lastOpt.y;
+      // Score badge placed on the outer side of the last bubble (right for EN, left for AR)
+      const outerOpt = d.options[d.options.length - 1];
+      const bx = isAr ? outerOpt.x - outerOpt.r - 22 : outerOpt.x + outerOpt.r + 22;
+      const by = outerOpt.y;
       ctx.font = 'bold 20px Arial, sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
@@ -748,6 +733,7 @@
   global.OMREngine = {
     loadImage,
     detectFiducials,
+    decodeSheetBarcode,
     analyzeSheetImage,
     gradeSheetCanvas,
     drawVerificationOverlay

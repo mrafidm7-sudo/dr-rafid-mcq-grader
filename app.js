@@ -1,10 +1,15 @@
 /**
- * Main Application Controller — Dr. MOHAMMED RAFID MCQ Grader (PWA)
+ * Main Application Controller — Dr. MOHAMMED RAFID MCQ Grader (PWA v3)
+ * Supports:
+ *   - 6 Models: 10 / 20 / 25 questions × (A,B,C,D English OR أ،ب،ج،د Arabic)
+ *   - Personalized Multi-Page Bubble Sheets PDF from Word (.docx) / PDF / Paste rosters
+ *   - Optical 20-bit Barcode Serial # decoding & automatic Student Name matching
+ *   - Strict grading rules (blank = 0, double = 0, wrong = 0, correct = 1)
+ *   - Visual audit overlays, custom 4-corner calibration, PDF & native Word (.docx) reports
  */
 (function () {
   'use strict';
 
-  // Configure bundled PDF.js worker for offline & iOS compatibility
   if (window.pdfjsLib) {
     window.pdfjsLib.GlobalWorkerOptions.workerSrc = './lib/pdf.worker.min.js';
   }
@@ -13,29 +18,32 @@
 
   const state = {
     screen: 'home',
-    model: 10, // 10, 20, or 25
+    model: 10,
+    lang: 'en', // 'en' (A,B,C,D) or 'ar' (أ,ب,ج,د)
     meta: {
       subject: '',
       section: '',
       date: new Date().toISOString().slice(0, 10)
     },
-    sheets: [], // { id, fileName, dataUrl, rotation, studentName, section, subject, analysis, overrides, grade }
-    answerKey: {}, // { 1: 'A', ... }
+    activeRosterId: '',
+    sheets: [], // { id, fileName, dataUrl, rotation, serial, barcodeMatched, detectedLang, studentName, section, subject, analysis, overrides, grade }
+    answerKey: {},
     threshold: 0.28,
-    customGrid: null, // { corners: {tl,tr,br,bl}, columns, rtlOptions }
+    sortBy: 'serial', // 'serial' | 'name' | 'score'
+    customGrid: null,
     inspectingId: null,
     inspectTempOverrides: {},
     calibTargetId: null,
     calibCorners: null,
-    calibDragKey: null
+    calibDragKey: null,
+    rosterDraft: [] // [{ serial, name, section }]
   };
 
-  // DOM helpers
   const $ = (sel) => document.querySelector(sel);
   const $$ = (sel) => Array.from(document.querySelectorAll(sel));
 
   let toastTimer = null;
-  function showToast(msg, ms = 2800) {
+  function showToast(msg, ms = 3000) {
     const el = $('#toast');
     el.textContent = msg;
     el.classList.add('show');
@@ -53,12 +61,37 @@
     $('#loading-overlay').classList.remove('show');
   }
 
+  function escapeHtml(s) {
+    return String(s == null ? '' : s)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  }
+
   function formatModelLabel(n) {
     return n === 10 ? '10 أسئلة' : `${n} سؤالاً`;
   }
 
+  function formatChoiceDesc(lang) {
+    return lang === 'ar' ? 'أ، ب، ج، د' : 'A, B, C, D';
+  }
+
+  function optLabel(key, lang = state.lang) {
+    return window.SheetTemplate.getOptionLabel(key, lang);
+  }
+
   function uid() {
     return 'sh_' + Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
+  }
+
+  // ==================== HOME LANGUAGE SWITCHER ====================
+  function setHomeLang(lang) {
+    state.lang = lang === 'ar' ? 'ar' : 'en';
+    $('#home-lang-en').classList.toggle('active', state.lang === 'en');
+    $('#home-lang-ar').classList.toggle('active', state.lang === 'ar');
+
+    const desc = formatChoiceDesc(state.lang);
+    $('#model-desc-10').textContent = `أربع اختيارات (${desc}) · الدرجة الكلية: 10 درجات`;
+    $('#model-desc-20').textContent = `أربع اختيارات (${desc}) · الدرجة الكلية: 20 درجة`;
+    $('#model-desc-25').textContent = `أربع اختيارات (${desc}) · الدرجة الكلية: 25 درجة`;
   }
 
   // ==================== NAVIGATION ====================
@@ -72,7 +105,10 @@
     const isHome = screen === 'home';
     $('#topbar').classList.toggle('hidden', isHome);
     $('#stepper').classList.toggle('hidden', isHome);
-    $('#topbar-model-badge').textContent = formatModelLabel(state.model);
+    $('#topbar-model-badge').textContent = `${state.model} · ${state.lang === 'ar' ? 'أبجد' : 'ABCD'}`;
+    if ($('#upload-lang-pill')) {
+      $('#upload-lang-pill').textContent = formatChoiceDesc(state.lang);
+    }
 
     const curIdx = STEP_ORDER.indexOf(screen);
     $$('.step-pill').forEach((pill) => {
@@ -83,7 +119,10 @@
 
     window.scrollTo({ top: 0, behavior: 'smooth' });
 
-    if (screen === 'upload') renderSheets();
+    if (screen === 'upload') {
+      populateUploadRosterSelect();
+      renderSheets();
+    }
     if (screen === 'key') renderAnswerKey();
     if (screen === 'results') renderResults();
   }
@@ -103,20 +142,87 @@
     goTo('upload');
   }
 
+  // ==================== ROSTER & BARCODE MATCHING ====================
+  function getActiveRosterObj() {
+    if (!state.activeRosterId) return null;
+    return window.RosterManager.getSavedRosters().find((r) => r.id === state.activeRosterId) || null;
+  }
+
+  function populateUploadRosterSelect() {
+    const sel = $('#upload-roster-select');
+    if (!sel) return;
+    const saved = window.RosterManager.getSavedRosters();
+    const prev = state.activeRosterId;
+    sel.innerHTML = `<option value="">تعرّف تلقائي من جميع القوائم المحفوظة (${saved.length})</option>` +
+      saved.map((r) => `<option value="${r.id}">${escapeHtml(r.title)} (${r.students.length} طالب · ${r.model} · ${r.lang === 'ar' ? 'أبجد' : 'ABCD'})</option>`).join('');
+    sel.value = saved.some((r) => r.id === prev) ? prev : '';
+  }
+
+  function applyBarcodeMatchToSheet(sheet, idxFallback) {
+    const bc = sheet.analysis && sheet.analysis.barcode;
+    if (!bc) {
+      sheet.barcodeMatched = false;
+      return false;
+    }
+
+    sheet.serial = bc.serial;
+    sheet.detectedLang = bc.lang;
+    const activeRoster = getActiveRosterObj();
+    const matched = window.RosterManager.findStudentBySerial(bc.serial, activeRoster, bc.model || state.model, bc.lang);
+    if (matched) {
+      sheet.studentName = matched.name;
+      if (matched.section) sheet.section = matched.section;
+      if (matched.subject && !sheet.subject) sheet.subject = matched.subject;
+      sheet.barcodeMatched = true;
+      return true;
+    }
+
+    sheet.barcodeMatched = false;
+    if (!sheet.studentName || /^طالب \d+$/.test(sheet.studentName)) {
+      sheet.studentName = `طالب (تسلسل ${bc.serial || idxFallback + 1})`;
+    }
+    return false;
+  }
+
+  function rematchAllBarcodes() {
+    let matchedCount = 0;
+    let barcodeCount = 0;
+    state.sheets.forEach((sh, idx) => {
+      if (sh.analysis && sh.analysis.barcode) barcodeCount++;
+      if (applyBarcodeMatchToSheet(sh, idx)) matchedCount++;
+    });
+
+    const status = $('#upload-roster-status');
+    if (state.sheets.length > 0 && barcodeCount > 0) {
+      status.classList.remove('hidden', 'warn');
+      if (matchedCount === barcodeCount) {
+        status.textContent = `تمت مطابقة ${matchedCount} من ${barcodeCount} ورقة بالباركود مع أسماء الطلبة بنجاح!`;
+      } else {
+        status.classList.add('warn');
+        status.textContent = `تمت قراءة ${barcodeCount} باركود وتطابقت ${matchedCount} أسماء. ارفع قائمة الشعبة لإكمال المطابقة.`;
+      }
+    } else {
+      status.classList.add('hidden');
+    }
+
+    renderSheets();
+    return { matchedCount, barcodeCount };
+  }
+
   // ==================== FILE IMPORT (PDF / IMAGES / CAMERA) ====================
   async function importPdfFile(file) {
     if (!window.pdfjsLib) {
       showToast('مكتبة قراءة PDF غير متاحة حالياً');
       return;
     }
-    showLoading('جاري قراءة ملف PDF...', 'يتم تحويل جميع الصفحات للمعالجة البصرية');
+    showLoading('جاري قراءة ملف PDF...', 'استخراج الصفحات وقراءة الباركود ومحاذاتها');
     try {
       const buf = await file.arrayBuffer();
       const pdf = await window.pdfjsLib.getDocument({ data: buf }).promise;
       const total = pdf.numPages;
 
       for (let p = 1; p <= total; p++) {
-        showLoading(`جاري استخراج صفحة ${p} من ${total}...`, 'تحضير ورقة الببل شيت للتصحيح');
+        showLoading(`جاري تحليل صفحة ${p} من ${total}...`, 'البحث عن علامات المحاذاة وباركود الطالب');
         const page = await pdf.getPage(p);
         const vp1 = page.getViewport({ scale: 1 });
         const targetW = 1400;
@@ -134,22 +240,31 @@
         const dataUrl = canvas.toDataURL('image/jpeg', 0.9);
         const analysis = await window.OMREngine.analyzeSheetImage(dataUrl, 0);
 
-        state.sheets.push({
+        const sheet = {
           id: uid(),
           fileName: `${file.name} — ص${p}`,
           dataUrl,
           rotation: 0,
+          serial: null,
+          barcodeMatched: false,
+          detectedLang: analysis.barcode ? analysis.barcode.lang : null,
           studentName: `طالب ${state.sheets.length + 1}`,
           section: state.meta.section || '',
           subject: state.meta.subject || '',
           analysis,
           overrides: {},
           grade: null
-        });
+        };
+        applyBarcodeMatchToSheet(sheet, state.sheets.length);
+        state.sheets.push(sheet);
       }
 
-      renderSheets();
-      showToast(`تم إدراج ${total} ورقة من ملف PDF بنجاح`);
+      const { matchedCount, barcodeCount } = rematchAllBarcodes();
+      if (barcodeCount > 0 && matchedCount > 0) {
+        showToast(`تم إدراج ${total} ورقة ومطابقة ${matchedCount} أسماء تلقائياً بالباركود!`);
+      } else {
+        showToast(`تم إدراج ${total} ورقة من ملف PDF بنجاح`);
+      }
     } catch (err) {
       console.error(err);
       showToast('تعذر قراءة ملف PDF. تأكد من أن الملف غير محمي بكلمة مرور.');
@@ -165,7 +280,7 @@
     try {
       for (let i = 0; i < files.length; i++) {
         const file = files[i];
-        showLoading(`تحليل الصورة ${i + 1} من ${files.length}...`, 'البحث عن علامات المحاذاة في الزوايا');
+        showLoading(`تحليل الصورة ${i + 1} من ${files.length}...`, 'البحث عن علامات المحاذاة وباركود الطالب');
         const dataUrl = await new Promise((resolve, reject) => {
           const reader = new FileReader();
           reader.onload = () => resolve(reader.result);
@@ -173,22 +288,29 @@
           reader.readAsDataURL(file);
         });
         const analysis = await window.OMREngine.analyzeSheetImage(dataUrl, 0);
-        state.sheets.push({
+        const sheet = {
           id: uid(),
           fileName: file.name || `صورة ${state.sheets.length + 1}`,
           dataUrl,
           rotation: 0,
+          serial: null,
+          barcodeMatched: false,
+          detectedLang: analysis.barcode ? analysis.barcode.lang : null,
           studentName: `طالب ${state.sheets.length + 1}`,
           section: state.meta.section || '',
           subject: state.meta.subject || '',
           analysis,
           overrides: {},
           grade: null
-        });
+        };
+        applyBarcodeMatchToSheet(sheet, state.sheets.length);
+        state.sheets.push(sheet);
         added++;
       }
-      renderSheets();
-      showToast(`تم إدراج ${added} ورقة بنجاح`);
+      const { matchedCount } = rematchAllBarcodes();
+      showToast(matchedCount > 0
+        ? `تم إدراج ${added} ورقة ومطابقة ${matchedCount} أسماء تلقائياً!`
+        : `تم إدراج ${added} ورقة بنجاح`);
     } catch (err) {
       console.error(err);
       showToast('حدث خطأ أثناء قراءة إحدى الصور');
@@ -198,7 +320,9 @@
   }
 
   /**
-   * Generates 4 realistic skewed student sheets showcasing correct, wrong, blank (=0), and double-shaded (=0) marks.
+   * Generates 4 realistic skewed student sheets with REAL printed binary barcodes
+   * matching the currently selected Model (10/20/25) AND Language (A,B,C,D or أ،ب،ج،د),
+   * then decodes those barcodes live to auto-match student names & serial numbers!
    */
   async function loadDemoSheets() {
     syncMetaFromInputs();
@@ -211,80 +335,80 @@
       $('#meta-section').value = state.meta.section;
     }
 
-    showLoading('جاري إنشاء أوراق تجريبية ممسوحة...', 'لتجربة دقة القراءة والتصحيح والتصدير فوراً');
+    showLoading('جاري إنشاء أوراق تجريبية بالباركود...', `نموذج ${formatModelLabel(state.model)} · اختيارات (${formatChoiceDesc(state.lang)})`);
     try {
       const n = state.model;
+      const lang = state.lang;
       const opts = ['A', 'B', 'C', 'D'];
       const demoKey = {};
-      for (let q = 1; q <= n; q++) {
-        demoKey[q] = opts[(q * 3 + 1) % 4];
-      }
+      for (let q = 1; q <= n; q++) demoKey[q] = opts[(q * 3 + 1) % 4];
       state.answerKey = demoKey;
 
       const buildMarks = (modifier) => {
         const marks = {};
-        for (let q = 1; q <= n; q++) {
-          marks[q] = modifier(q, demoKey[q], opts);
-        }
+        for (let q = 1; q <= n; q++) marks[q] = modifier(q, demoKey[q], opts);
         return marks;
       };
-
       const wrongOf = (k) => opts[(opts.indexOf(k) + 1) % 4];
       const otherOf = (k) => opts[(opts.indexOf(k) + 2) % 4];
 
+      // Deliberately SHUFFLE serial order [3, 1, 6, 4] to prove barcode auto-matching & sorting!
       const students = [
         {
-          name: 'زينب محمد جاسم',
-          section: 'A',
-          studentId: '2026-101',
-          rotateDeg: 1.5,
-          paperTint: 'rgba(245, 243, 236, 0.35)',
-          marks: buildMarks((q, k) => k) // 100% perfect score
-        },
-        {
-          name: 'علي حسن كريم',
-          section: 'A',
-          studentId: '2026-102',
-          rotateDeg: -1.8,
-          paperTint: 'rgba(240, 240, 238, 0.3)',
-          marks: buildMarks((q, k) => (q === 3 || (n >= 20 && q === 14) ? wrongOf(k) : k))
-        },
-        {
-          name: 'مصطفى عادل حسين',
-          section: 'B',
-          studentId: '2026-205',
-          rotateDeg: 2.0,
+          serial: 3, name: 'مصطفى عادل حسين', section: 'B', rotateDeg: 2.0,
           paperTint: 'rgba(248, 246, 240, 0.3)',
-          // Showcases BOTH blank (0) and double-shaded (0) explicitly!
           marks: buildMarks((q, k) => {
-            if (q === 2 || (n >= 20 && q === 17)) return null; // Blank => 0
-            if (q === 5 || (n >= 25 && q === 22)) return [k, otherOf(k)]; // Double-shaded => 0
-            if (q === 8) return wrongOf(k); // Wrong => 0
+            if (q === 2 || (n >= 20 && q === 17)) return null;
+            if (q === 5 || (n >= 25 && q === 22)) return [k, otherOf(k)];
+            if (q === 8) return wrongOf(k);
             return k;
           })
         },
         {
-          name: 'نور الهدى طارق',
-          section: 'B',
-          studentId: '2026-211',
-          rotateDeg: -1.1,
+          serial: 1, name: 'زينب محمد جاسم', section: 'A', rotateDeg: 1.5,
+          paperTint: 'rgba(245, 243, 236, 0.35)',
+          marks: buildMarks((q, k) => k)
+        },
+        {
+          serial: 6, name: 'نور الهدى طارق', section: 'B', rotateDeg: -1.1,
           paperTint: 'rgba(242, 240, 235, 0.28)',
           marks: buildMarks((q, k) => {
             if (q % 4 === 0) return wrongOf(k);
-            if (q === 7) return null; // Blank => 0
-            if (q === 9) return [wrongOf(k), otherOf(k)]; // Double-shaded => 0
+            if (q === 7) return null;
+            if (q === 9) return [wrongOf(k), otherOf(k)];
             return k;
           })
+        },
+        {
+          serial: 2, name: 'علي حسن كريم', section: 'A', rotateDeg: -1.8,
+          paperTint: 'rgba(240, 240, 238, 0.3)',
+          marks: buildMarks((q, k) => (q === 3 || (n >= 20 && q === 14) ? wrongOf(k) : k))
         }
       ];
+
+      // Save matching demo roster so barcode decoding resolves exact names & serials!
+      const savedRoster = window.RosterManager.saveRoster({
+        id: 'demo_roster_' + n + '_' + lang,
+        title: `قائمة تجريبية — ${state.meta.subject} (${formatModelLabel(n)})`,
+        model: n,
+        lang,
+        subject: state.meta.subject,
+        section: state.meta.section,
+        date: state.meta.date,
+        students: students.map((s) => ({ serial: s.serial, name: s.name, section: s.section }))
+      });
+      state.activeRosterId = savedRoster.id;
+      populateUploadRosterSelect();
 
       state.sheets = [];
       for (const st of students) {
         const dataUrl = window.SheetTemplate.createDemoSheetDataUrl(n, {
+          lang,
+          serial: st.serial,
           name: st.name,
           section: st.section,
           subject: state.meta.subject,
-          studentId: st.studentId,
+          studentId: String(st.serial),
           date: state.meta.date,
           rotateDeg: st.rotateDeg,
           paperTint: st.paperTint,
@@ -292,22 +416,28 @@
           jitter: true
         });
         const analysis = await window.OMREngine.analyzeSheetImage(dataUrl, 0);
-        state.sheets.push({
+        const sheet = {
           id: uid(),
-          fileName: `نموذج_${st.studentId}.jpg`,
+          fileName: `ورقة_${st.serial}.jpg`,
           dataUrl,
           rotation: 0,
-          studentName: st.name,
-          section: st.section,
+          serial: null,
+          barcodeMatched: false,
+          detectedLang: analysis.barcode ? analysis.barcode.lang : lang,
+          // Start blank to PROVE name comes straight from optical barcode lookup!
+          studentName: 'غير معروف',
+          section: '',
           subject: state.meta.subject,
           analysis,
           overrides: {},
           grade: null
-        });
+        };
+        applyBarcodeMatchToSheet(sheet, state.sheets.length);
+        state.sheets.push(sheet);
       }
 
-      renderSheets();
-      showToast('تم تحميل 4 أوراق تجريبية مع مفتاح حل جاهز (تشمل: فارغ ومزدوج وصحيح وخاطئ)');
+      const { matchedCount } = rematchAllBarcodes();
+      showToast(`تم تحميل 4 أوراق (${formatChoiceDesc(lang)}) ومطابقة ${matchedCount}/4 أسماء بالباركود!`);
     } finally {
       hideLoading();
     }
@@ -326,16 +456,19 @@
       const card = document.createElement('div');
       card.className = 'sheet-thumb';
       const isAuto = sheet.analysis && sheet.analysis.alignedMode === 'auto';
-      const badgeClass = isAuto ? 'ok' : 'warn';
-      const badgeText = isAuto ? 'محاذاة آلية' : 'خارجية';
+      const badgeClass = sheet.barcodeMatched ? 'ok' : (isAuto ? 'ok' : 'warn');
+      const badgeText = sheet.barcodeMatched
+        ? `ت: ${sheet.serial} ✓`
+        : (isAuto ? 'محاذاة آلية' : 'خارجية');
+      const displayLabel = sheet.serial ? `${sheet.serial}. ${sheet.studentName}` : `${idx + 1}. ${sheet.studentName}`;
 
       card.innerHTML = `
         <div class="sheet-thumb-img">
-          <img src="${sheet.dataUrl}" alt="${sheet.fileName}" style="transform: rotate(${sheet.rotation}deg);">
-          <span class="sheet-thumb-badge ${badgeClass}">${badgeText}</span>
+          <img src="${sheet.dataUrl}" alt="${escapeHtml(sheet.fileName)}" style="transform: rotate(${sheet.rotation}deg);">
+          <span class="sheet-thumb-badge ${badgeClass}">${escapeHtml(badgeText)}</span>
         </div>
         <div class="sheet-thumb-foot">
-          <span class="sheet-thumb-name" title="${sheet.fileName}">${idx + 1}. ${sheet.studentName}</span>
+          <span class="sheet-thumb-name" title="${escapeHtml(displayLabel)}">${escapeHtml(displayLabel)}</span>
           <div style="display:flex;gap:3px;">
             <button type="button" class="mini-icon-btn" data-rotate="${sheet.id}" title="تدوير 90°">↻</button>
             <button type="button" class="mini-icon-btn danger" data-remove="${sheet.id}" title="حذف">✕</button>
@@ -357,10 +490,11 @@
         const sh = state.sheets.find((s) => s.id === btn.dataset.rotate);
         if (!sh) return;
         sh.rotation = (sh.rotation + 90) % 360;
-        showLoading('جاري إعادة محاذاة الورقة...');
+        showLoading('جاري إعادة محاذاة الورقة وقراءة الباركود...');
         try {
           sh.analysis = await window.OMREngine.analyzeSheetImage(sh.dataUrl, sh.rotation);
-          renderSheets();
+          applyBarcodeMatchToSheet(sh, state.sheets.indexOf(sh));
+          rematchAllBarcodes();
         } finally {
           hideLoading();
         }
@@ -368,14 +502,20 @@
     });
   }
 
-  // ==================== ANSWER KEY ====================
+  // ==================== ANSWER KEY (EN & AR) ====================
   function renderAnswerKey() {
     const n = state.model;
-    $('#key-model-text').textContent = formatModelLabel(n);
+    const isAr = state.lang === 'ar';
+    $('#key-model-text').textContent = `${formatModelLabel(n)} · (${formatChoiceDesc(state.lang)})`;
     $('#key-total-score').textContent = `الدرجة الكلية: ${n}`;
+    $('#quick-key-input').placeholder = isAr
+      ? 'إدخال سريع: مثال ابجدابجد...'
+      : 'إدخال سريع: مثال ABCDABCD...';
 
     const list = $('#key-list');
     list.innerHTML = '';
+
+    const opts = window.SheetTemplate.getOptionLabelsArray(state.lang);
 
     for (let q = 1; q <= n; q++) {
       const selected = state.answerKey[q] || '';
@@ -383,13 +523,13 @@
       row.className = 'key-row';
       row.dataset.q = String(q);
 
-      const buttons = ['A', 'B', 'C', 'D'].map((opt) => `
-        <button type="button" class="bubble-btn ${selected === opt ? 'selected' : ''}" data-q="${q}" data-opt="${opt}">${opt}</button>
+      const buttons = opts.map((o) => `
+        <button type="button" class="bubble-btn ${selected === o.key ? 'selected' : ''}" data-q="${q}" data-opt="${o.key}">${o.label}</button>
       `).join('');
 
       row.innerHTML = `
         <div class="key-qnum">س ${q}</div>
-        <div class="key-options">${buttons}</div>
+        <div class="key-options" style="direction:${isAr ? 'rtl' : 'ltr'};">${buttons}</div>
       `;
       list.appendChild(row);
     }
@@ -420,27 +560,53 @@
   }
 
   function applyQuickKey() {
-    const raw = $('#quick-key-input').value.toUpperCase().replace(/[^ABCD]/g, '');
-    if (!raw.length) {
-      showToast('أدخل أحرف الإجابات الصحيحة (A, B, C, D)');
+    const rawStr = $('#quick-key-input').value.toUpperCase();
+    // Map Arabic letters (أ/إ/آ/ا -> A, ب -> B, ج -> C, د -> D) cleanly!
+    const mapped = [];
+    for (const ch of rawStr) {
+      if (ch === 'A' || ch === 'أ' || ch === 'ا' || ch === 'إ' || ch === 'آ') mapped.push('A');
+      else if (ch === 'B' || ch === 'ب') mapped.push('B');
+      else if (ch === 'C' || ch === 'ج') mapped.push('C');
+      else if (ch === 'D' || ch === 'د') mapped.push('D');
+    }
+    if (!mapped.length) {
+      showToast('أدخل الإجابات الصحيحة بأحرف (A B C D) أو (أ ب ج د)');
       return;
     }
-    const max = Math.min(raw.length, state.model);
-    for (let i = 0; i < max; i++) {
-      state.answerKey[i + 1] = raw[i];
-    }
+    const max = Math.min(mapped.length, state.model);
+    for (let i = 0; i < max; i++) state.answerKey[i + 1] = mapped[i];
     renderAnswerKey();
     showToast(`تم تعبئة ${max} إجابة تلقائياً`);
   }
 
-  // ==================== GRADING ENGINE EXECUTION ====================
+  // ==================== GRADING & SORTING ====================
+  function getSortedSheets() {
+    const copy = [...state.sheets];
+    if (state.sortBy === 'name') {
+      copy.sort((a, b) => (a.studentName || '').localeCompare(b.studentName || '', 'ar'));
+    } else if (state.sortBy === 'score') {
+      copy.sort((a, b) => ((b.grade && b.grade.score) || 0) - ((a.grade && a.grade.score) || 0));
+    } else {
+      // Default: sort by real Serial # ascending!
+      copy.sort((a, b) => {
+        const sa = Number(a.serial) || 999999;
+        const sb = Number(b.serial) || 999999;
+        if (sa !== sb) return sa - sb;
+        return state.sheets.indexOf(a) - state.sheets.indexOf(b);
+      });
+    }
+    return copy;
+  }
+
   function gradeAllSheets() {
     state.sheets.forEach((sheet) => {
       const isAuto = sheet.analysis && sheet.analysis.alignedMode === 'auto';
       const canvas = isAuto ? sheet.analysis.alignedCanvas : sheet.analysis.sourceCanvas;
       const useCustom = !isAuto && state.customGrid;
+      const effectiveLang = sheet.detectedLang || state.lang;
       sheet.grade = window.OMREngine.gradeSheetCanvas(canvas, state.model, state.answerKey, {
         threshold: state.threshold,
+        lang: effectiveLang,
         customGrid: useCustom ? state.customGrid : null,
         overrides: sheet.overrides
       });
@@ -462,7 +628,7 @@
       return;
     }
 
-    showLoading('جاري تصحيح أوراق الامتحان بدقة...', `تطبيق قواعد التظليل الصارمة على ${state.sheets.length} ورقة`);
+    showLoading('جاري تصحيح أوراق الامتحان بدقة...', `تطبيق قواعد التظليل ومطابقة أسماء الطلبة (${state.sheets.length} ورقة)`);
     await new Promise((r) => setTimeout(r, 120));
     try {
       gradeAllSheets();
@@ -473,16 +639,17 @@
     }
   }
 
-  // ==================== RESULTS VIEW ====================
   function renderResults() {
-    const stats = window.ExportEngine.computeStats(state.sheets, state.model);
+    const sorted = getSortedSheets();
+    const stats = window.ExportEngine.computeStats(sorted, state.model);
     $('#stat-count').textContent = stats.count;
     $('#stat-avg').textContent = `${stats.avg}/${state.model}`;
     $('#stat-max').textContent = stats.max;
     $('#stat-pass').textContent = `${stats.passRate}%`;
     $('#stat-pass').className = 'stat-value ' + (stats.passRate >= 50 ? 'success' : 'danger');
 
-    // Warn if any sheet is non-calibrated & no custom grid yet
+    $$('.sort-pill').forEach((p) => p.classList.toggle('active', p.dataset.sort === state.sortBy));
+
     const unalignedCount = state.sheets.filter((s) => s.analysis && s.analysis.alignedMode !== 'auto').length;
     const banner = $('#unaligned-banner');
     if (unalignedCount > 0 && !state.customGrid) {
@@ -498,10 +665,11 @@
     const list = $('#result-list');
     list.innerHTML = '';
 
-    state.sheets.forEach((sheet, idx) => {
+    sorted.forEach((sheet, idx) => {
       const g = sheet.grade;
       if (!g) return;
       const passed = g.percentage >= 50;
+      const serialDisplay = sheet.serial ? sheet.serial : (idx + 1);
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'result-card';
@@ -511,13 +679,17 @@
           <span>من ${state.model}</span>
         </div>
         <div class="result-meta">
-          <div class="result-name">${idx + 1}. ${escapeHtml(sheet.studentName || `طالب ${idx + 1}`)}</div>
+          <div class="result-name">
+            <span class="serial-chip">ت ${escapeHtml(serialDisplay)}</span>
+            ${escapeHtml(sheet.studentName || `طالب ${serialDisplay}`)}
+          </div>
           <div class="result-sub">الشعبة: ${escapeHtml(sheet.section || state.meta.section || '—')} · ${escapeHtml(sheet.subject || state.meta.subject || '—')} · ${window.ExportEngine.getGradeLabel(g.percentage)}</div>
           <div class="chip-row">
             <span class="chip ok">صحيح: ${g.correctCount}</span>
             <span class="chip err">خطأ: ${g.wrongCount}</span>
             <span class="chip blank">متروك: ${g.blankCount}</span>
             <span class="chip dbl">مزدوج: ${g.doubleCount}</span>
+            ${sheet.barcodeMatched ? '<span class="chip barcode">باركود ✓</span>' : ''}
           </div>
         </div>
         <span class="model-arrow" style="width:30px;height:30px;">
@@ -529,11 +701,6 @@
     });
   }
 
-  function escapeHtml(s) {
-    return String(s == null ? '' : s)
-      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-  }
-
   // ==================== INSPECT / VISUAL AUDIT MODAL ====================
   function openInspectModal(sheetId) {
     const sheet = state.sheets.find((s) => s.id === sheetId);
@@ -543,6 +710,7 @@
     state.inspectTempOverrides = { ...sheet.overrides };
 
     $('#inspect-title').textContent = `مراجعة ورقة: ${sheet.studentName}`;
+    $('#inspect-serial').value = sheet.serial || '';
     $('#inspect-name').value = sheet.studentName || '';
     $('#inspect-section').value = sheet.section || state.meta.section || '';
     $('#inspect-subject').value = sheet.subject || state.meta.subject || '';
@@ -562,8 +730,10 @@
   function refreshInspectContent(sheet) {
     const isAuto = sheet.analysis && sheet.analysis.alignedMode === 'auto';
     const baseCanvas = isAuto ? sheet.analysis.alignedCanvas : sheet.analysis.sourceCanvas;
+    const effLang = sheet.detectedLang || state.lang;
     const tempGrade = window.OMREngine.gradeSheetCanvas(baseCanvas, state.model, state.answerKey, {
       threshold: state.threshold,
+      lang: effLang,
       customGrid: !isAuto && state.customGrid ? state.customGrid : null,
       overrides: state.inspectTempOverrides
     });
@@ -571,6 +741,7 @@
     window.OMREngine.drawVerificationOverlay($('#inspect-canvas'), baseCanvas, tempGrade);
     $('#inspect-score-summary').textContent = `الدرجة: ${tempGrade.score} / ${state.model} (${tempGrade.percentage}%)`;
 
+    const opts = window.SheetTemplate.getOptionLabelsArray(effLang);
     const tbody = $('#inspect-q-table tbody');
     tbody.innerHTML = '';
 
@@ -579,13 +750,13 @@
       let readTxt = 'متروك';
       let stChip = '<span class="chip blank">متروك</span>';
       if (d.status === 'correct') {
-        readTxt = d.detected[0];
+        readTxt = optLabel(d.detected[0], effLang);
         stChip = '<span class="chip ok">صحيح</span>';
       } else if (d.status === 'wrong') {
-        readTxt = d.detected[0];
+        readTxt = optLabel(d.detected[0], effLang);
         stChip = '<span class="chip err">خطأ</span>';
       } else if (d.status === 'double') {
-        readTxt = d.detected.join(',');
+        readTxt = d.detected.map((x) => optLabel(x, effLang)).join('،');
         stChip = '<span class="chip dbl">مزدوج</span>';
       }
 
@@ -595,17 +766,14 @@
 
       tr.innerHTML = `
         <td style="font-weight:700;color:var(--gold-light);">${d.q}</td>
-        <td style="font-weight:700;">${d.correctAns}</td>
-        <td style="direction:ltr;font-weight:700;">${escapeHtml(readTxt)}</td>
+        <td style="font-weight:700;">${optLabel(d.correctAns, effLang)}</td>
+        <td style="font-weight:700;">${escapeHtml(readTxt)}</td>
         <td>${stChip}</td>
         <td style="font-weight:700;color:${d.points ? '#34D399' : '#FCA5A5'};">${d.points}</td>
         <td>
           <select class="override-select" data-ov-q="${d.q}">
             <option value="auto" ${curOv === 'auto' ? 'selected' : ''}>تلقائي</option>
-            <option value="A" ${curOv === 'A' ? 'selected' : ''}>A</option>
-            <option value="B" ${curOv === 'B' ? 'selected' : ''}>B</option>
-            <option value="C" ${curOv === 'C' ? 'selected' : ''}>C</option>
-            <option value="D" ${curOv === 'D' ? 'selected' : ''}>D</option>
+            ${opts.map((o) => `<option value="${o.key}" ${curOv === o.key ? 'selected' : ''}>${o.label}</option>`).join('')}
             <option value="blank" ${curOv === 'blank' ? 'selected' : ''}>متروك (0)</option>
             <option value="double" ${curOv === 'double' ? 'selected' : ''}>مزدوج (0)</option>
           </select>
@@ -627,15 +795,213 @@
   function saveInspectModal() {
     const sheet = state.sheets.find((s) => s.id === state.inspectingId);
     if (sheet) {
+      const sVal = Number($('#inspect-serial').value);
+      if (Number.isFinite(sVal) && sVal > 0) sheet.serial = sVal;
       sheet.studentName = $('#inspect-name').value.trim() || sheet.studentName;
       sheet.section = $('#inspect-section').value.trim();
       sheet.subject = $('#inspect-subject').value.trim();
       sheet.overrides = { ...state.inspectTempOverrides };
       gradeAllSheets();
       renderResults();
-      showToast('تم حفظ تعديلات الطالب وتحديث النتيجة');
+      showToast('تم حفظ تعديلات الطالب وتحديث التقرير');
     }
     $('#modal-inspect').classList.remove('open');
+  }
+
+  // ==================== ROSTER & PERSONALIZED PDF MODAL ====================
+  function openRosterModal() {
+    $('#roster-model').value = String(state.model);
+    $('#roster-lang').value = state.lang;
+    $('#roster-subject').value = state.meta.subject || '';
+    $('#roster-section').value = state.meta.section || '';
+    $('#roster-date').value = state.meta.date || new Date().toISOString().slice(0, 10);
+    $('#roster-parse-alert').classList.add('hidden');
+    renderRosterTable();
+    renderSavedRostersList();
+    $('#modal-roster').classList.add('open');
+  }
+
+  function showRosterAlert(msg, isWarn = false) {
+    const el = $('#roster-parse-alert');
+    if (!msg) { el.classList.add('hidden'); return; }
+    el.textContent = msg;
+    el.classList.toggle('warn', isWarn);
+    el.classList.remove('hidden');
+  }
+
+  function syncRosterDraftFromTable() {
+    const rows = $$('#roster-tbody tr[data-idx]');
+    if (!rows.length) return;
+    state.rosterDraft = rows.map((tr, i) => ({
+      serial: Number(tr.querySelector('[data-field="serial"]').value) || (i + 1),
+      name: tr.querySelector('[data-field="name"]').value.trim(),
+      section: tr.querySelector('[data-field="section"]').value.trim()
+    })).filter((r) => r.name.length > 0);
+  }
+
+  function renderRosterTable() {
+    const tbody = $('#roster-tbody');
+    $('#roster-count-badge').textContent = `${state.rosterDraft.length} طالب`;
+
+    if (!state.rosterDraft.length) {
+      tbody.innerHTML = '<tr><td colspan="4" class="empty-state" style="padding:16px;">ارفع ملف Word (.docx) أو PDF أو الصق الأسماء لتظهر هنا.</td></tr>';
+      return;
+    }
+
+    tbody.innerHTML = state.rosterDraft.map((st, idx) => `
+      <tr data-idx="${idx}">
+        <td><input type="number" min="1" max="4095" class="serial-inp" data-field="serial" value="${escapeHtml(st.serial)}"></td>
+        <td><input type="text" data-field="name" value="${escapeHtml(st.name)}" placeholder="اسم الطالب"></td>
+        <td><input type="text" data-field="section" value="${escapeHtml(st.section || '')}" placeholder="الشعبة"></td>
+        <td style="text-align:center;"><button type="button" class="mini-icon-btn danger" data-del-st="${idx}" title="حذف">✕</button></td>
+      </tr>
+    `).join('');
+
+    tbody.querySelectorAll('[data-del-st]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        syncRosterDraftFromTable();
+        state.rosterDraft.splice(Number(btn.dataset.delSt), 1);
+        renderRosterTable();
+      });
+    });
+  }
+
+  function renderSavedRostersList() {
+    const container = $('#saved-rosters-list');
+    const saved = window.RosterManager.getSavedRosters();
+    if (!saved.length) {
+      container.innerHTML = '<div style="font-size:0.78rem;color:var(--text-muted);">لا توجد قوائم محفوظة بعد.</div>';
+      return;
+    }
+    container.innerHTML = saved.map((r) => `
+      <div class="history-item">
+        <div style="min-width:0;flex:1;">
+          <div style="font-size:0.84rem;font-weight:700;color:var(--gold-light);">${escapeHtml(r.title)}</div>
+          <div style="font-size:0.72rem;color:var(--text-secondary);">${r.students.length} طالب · ${formatModelLabel(r.model)} · ${r.lang === 'ar' ? 'أ،ب،ج،د' : 'A,B,C,D'}</div>
+        </div>
+        <div style="display:flex;gap:5px;">
+          <button type="button" class="btn btn-dark btn-sm" data-load-roster="${r.id}">تحميل</button>
+          <button type="button" class="mini-icon-btn danger" data-del-roster="${r.id}" title="حذف">✕</button>
+        </div>
+      </div>
+    `).join('');
+
+    container.querySelectorAll('[data-load-roster]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const found = saved.find((x) => x.id === btn.dataset.loadRoster);
+        if (!found) return;
+        $('#roster-model').value = String(found.model);
+        $('#roster-lang').value = found.lang;
+        $('#roster-subject').value = found.subject || '';
+        $('#roster-section').value = found.section || '';
+        $('#roster-date').value = found.date || state.meta.date;
+        state.rosterDraft = found.students.map((s) => ({ ...s }));
+        renderRosterTable();
+        showRosterAlert(`تم تحميل «${found.title}» (${found.students.length} طالب)`);
+      });
+    });
+
+    container.querySelectorAll('[data-del-roster]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        window.RosterManager.deleteRoster(btn.dataset.delRoster);
+        if (state.activeRosterId === btn.dataset.delRoster) state.activeRosterId = '';
+        renderSavedRostersList();
+        populateUploadRosterSelect();
+      });
+    });
+  }
+
+  async function handleRosterFileImport(file, inlineOnUpload = false) {
+    const defSec = inlineOnUpload ? ($('#meta-section').value.trim()) : ($('#roster-section').value.trim());
+    showLoading('جاري قراءة قائمة الطلبة...', 'استخراج الأسماء والتسلسلات من الملف');
+    try {
+      const res = await window.RosterManager.parseRosterFile(file, defSec);
+      if (inlineOnUpload) {
+        if (!res.students.length) {
+          showToast(res.warning || 'لم يتم العثور على أسماء في الملف');
+          return;
+        }
+        const saved = window.RosterManager.saveRoster({
+          title: file.name.replace(/\.[^.]+$/, ''),
+          model: state.model,
+          lang: state.lang,
+          subject: $('#meta-subject').value.trim(),
+          section: defSec,
+          date: $('#meta-date').value || state.meta.date,
+          students: res.students
+        });
+        state.activeRosterId = saved.id;
+        populateUploadRosterSelect();
+        const { matchedCount } = rematchAllBarcodes();
+        showToast(`تم استيراد ${res.students.length} طالب ومطابقة ${matchedCount} أوراق!`);
+      } else {
+        state.rosterDraft = res.students;
+        renderRosterTable();
+        if (res.students.length) {
+          showRosterAlert(res.warning || `تم استخراج ${res.students.length} طالب بنجاح من «${file.name}».`, Boolean(res.warning));
+        } else {
+          showRosterAlert(res.warning || 'لم يتم العثور على أسماء في الملف.', true);
+        }
+      }
+    } catch (err) {
+      if (inlineOnUpload) showToast(err.message || 'تعذر قراءة ملف القائمة');
+      else showRosterAlert(err.message || 'تعذر قراءة ملف القائمة', true);
+    } finally {
+      hideLoading();
+    }
+  }
+
+  function saveRosterFromModal() {
+    syncRosterDraftFromTable();
+    if (!state.rosterDraft.length) {
+      showToast('أضف أسماء الطلبة أولاً');
+      return null;
+    }
+    const model = Number($('#roster-model').value);
+    const lang = $('#roster-lang').value === 'ar' ? 'ar' : 'en';
+    const subject = $('#roster-subject').value.trim();
+    const section = $('#roster-section').value.trim();
+    const date = $('#roster-date').value || new Date().toISOString().slice(0, 10);
+
+    const saved = window.RosterManager.saveRoster({
+      title: `${subject || 'قائمة طلبة'}${section ? ' — شعبة ' + section : ''}`,
+      model,
+      lang,
+      subject,
+      section,
+      date,
+      students: state.rosterDraft
+    });
+    state.activeRosterId = saved.id;
+    renderSavedRostersList();
+    populateUploadRosterSelect();
+    return saved;
+  }
+
+  async function generatePersonalizedSheetsPDF() {
+    const saved = saveRosterFromModal();
+    if (!saved) return;
+
+    showLoading('جاري تصميم أوراق الإجابة للطباعة...', `إعداد ${saved.students.length} ورقة بأسماء الطلبة والباركود`);
+    try {
+      const mode = await window.ExportEngine.downloadPersonalizedSheetsPDF({
+        questionCount: saved.model,
+        lang: saved.lang,
+        students: saved.students,
+        meta: { subject: saved.subject, section: saved.section, date: saved.date },
+        onProgress: (cur, tot, name) => {
+          showLoading(`جاري تجهيز ورقة ${cur} من ${tot}...`, name);
+        }
+      });
+      if (mode !== 'cancelled') {
+        showToast(`تم إصدار PDF يضم ${saved.students.length} ورقة جاهزة للطباعة والتوزيع وحُفظت القائمة!`);
+      }
+    } catch (err) {
+      console.error(err);
+      showToast('حدث خطأ أثناء إنشاء ملف PDF');
+    } finally {
+      hideLoading();
+    }
   }
 
   // ==================== CUSTOM 4-CORNER CALIBRATION MODAL ====================
@@ -660,7 +1026,7 @@
         bl: { x: w * 0.14, y: h * 0.86 }
       };
       $('#calib-cols').value = state.model <= 10 ? '1' : '2';
-      $('#calib-dir').value = 'ltr';
+      $('#calib-dir').value = state.lang === 'ar' ? 'rtl' : 'ltr';
     }
 
     drawCalibrationCanvas();
@@ -678,7 +1044,6 @@
     ctx.drawImage(src, 0, 0);
 
     const c = state.calibCorners;
-    // Shade outside area gently
     ctx.fillStyle = 'rgba(0, 0, 0, 0.32)';
     ctx.beginPath();
     ctx.rect(0, 0, canvas.width, canvas.height);
@@ -689,7 +1054,6 @@
     ctx.closePath();
     ctx.fill('evenodd');
 
-    // Outline quadrilateral
     ctx.strokeStyle = '#D4AF37';
     ctx.lineWidth = Math.max(4, canvas.width * 0.004);
     ctx.beginPath();
@@ -700,10 +1064,10 @@
     ctx.closePath();
     ctx.stroke();
 
-    // Preview estimated bubble centers live!
     const grid = window.SheetTemplate.buildCustomGrid(state.model, c, {
       columns: Number($('#calib-cols').value),
-      rtlOptions: $('#calib-dir').value === 'rtl'
+      rtlOptions: $('#calib-dir').value === 'rtl',
+      lang: state.lang
     });
     ctx.strokeStyle = 'rgba(16, 185, 129, 0.85)';
     ctx.lineWidth = Math.max(2, canvas.width * 0.002);
@@ -715,7 +1079,6 @@
       });
     });
 
-    // Draw draggable gold handles
     const handleR = Math.max(22, canvas.width * 0.025);
     ['tl', 'tr', 'br', 'bl'].forEach((k) => {
       const pt = c[k];
@@ -731,7 +1094,6 @@
 
   function setupCalibrationDrag() {
     const canvas = $('#calib-canvas');
-
     function getPt(e) {
       const rect = canvas.getBoundingClientRect();
       return {
@@ -739,7 +1101,6 @@
         y: ((e.clientY - rect.top) / rect.height) * canvas.height
       };
     }
-
     canvas.addEventListener('pointerdown', (e) => {
       if (!state.calibCorners) return;
       const pt = getPt(e);
@@ -748,17 +1109,10 @@
       const hitRadius = Math.max(55, canvas.width * 0.065);
       ['tl', 'tr', 'br', 'bl'].forEach((k) => {
         const d = Math.hypot(pt.x - state.calibCorners[k].x, pt.y - state.calibCorners[k].y);
-        if (d < bestDist && d < hitRadius) {
-          bestDist = d;
-          bestKey = k;
-        }
+        if (d < bestDist && d < hitRadius) { bestDist = d; bestKey = k; }
       });
-      if (bestKey) {
-        state.calibDragKey = bestKey;
-        canvas.setPointerCapture(e.pointerId);
-      }
+      if (bestKey) { state.calibDragKey = bestKey; canvas.setPointerCapture(e.pointerId); }
     });
-
     canvas.addEventListener('pointermove', (e) => {
       if (!state.calibDragKey) return;
       const pt = getPt(e);
@@ -768,33 +1122,31 @@
       };
       drawCalibrationCanvas();
     });
-
     const endDrag = () => { state.calibDragKey = null; };
     canvas.addEventListener('pointerup', endDrag);
     canvas.addEventListener('pointercancel', endDrag);
   }
 
-  // ==================== HISTORY (LOCAL STORAGE) ====================
+  // ==================== HISTORY ====================
   function getHistory() {
-    try {
-      return JSON.parse(localStorage.getItem(HISTORY_STORAGE_KEY) || '[]');
-    } catch {
-      return [];
-    }
+    try { return JSON.parse(localStorage.getItem(HISTORY_STORAGE_KEY) || '[]'); } catch { return []; }
   }
 
   function saveCurrentSession() {
     if (!state.sheets.length) return;
+    const sorted = getSortedSheets();
     const history = getHistory();
-    const stats = window.ExportEngine.computeStats(state.sheets, state.model);
+    const stats = window.ExportEngine.computeStats(sorted, state.model);
     const entry = {
       id: uid(),
       savedAt: new Date().toISOString(),
       model: state.model,
+      lang: state.lang,
       meta: { ...state.meta },
       answerKey: { ...state.answerKey },
       stats,
-      rows: state.sheets.map((s) => ({
+      rows: sorted.map((s, idx) => ({
+        serial: s.serial || (idx + 1),
         studentName: s.studentName,
         section: s.section || state.meta.section,
         subject: s.subject || state.meta.subject,
@@ -830,7 +1182,7 @@
       body.innerHTML = history.map((item) => `
         <div class="history-item">
           <div style="min-width:0;flex:1;">
-            <div style="font-weight:700;color:var(--gold-light);font-size:0.92rem;">${escapeHtml(item.meta.subject || 'امتحان MCQ')} — ${formatModelLabel(item.model)}</div>
+            <div style="font-weight:700;color:var(--gold-light);font-size:0.92rem;">${escapeHtml(item.meta.subject || 'امتحان MCQ')} — ${formatModelLabel(item.model)} (${item.lang === 'ar' ? 'أبجد' : 'ABCD'})</div>
             <div style="font-size:0.76rem;color:var(--text-secondary);margin-top:2px;">${item.stats.count} أوراق · متوسط ${item.stats.avg}/${item.model} · ${escapeHtml(item.meta.date || '')}</div>
           </div>
           <div style="display:flex;gap:6px;">
@@ -848,7 +1200,7 @@
           showLoading('جاري إنشاء ملف PDF...');
           try {
             await window.ExportEngine.downloadReportPDF({
-              rows: item.rows, meta: item.meta, questionCount: item.model, answerKey: item.answerKey, includeBreakdown: true
+              rows: item.rows, meta: item.meta, questionCount: item.model, lang: item.lang || 'en', answerKey: item.answerKey, includeBreakdown: true
             });
           } finally { hideLoading(); }
         });
@@ -861,7 +1213,7 @@
           showLoading('جاري إنشاء ملف Word (.docx)...');
           try {
             await window.ExportEngine.downloadReportDOCX({
-              rows: item.rows, meta: item.meta, questionCount: item.model, answerKey: item.answerKey, includeBreakdown: true
+              rows: item.rows, meta: item.meta, questionCount: item.model, lang: item.lang || 'en', answerKey: item.answerKey, includeBreakdown: true
             });
           } finally { hideLoading(); }
         });
@@ -881,12 +1233,14 @@
   // ==================== EXPORT TRIGGERS ====================
   async function handleExport(kind) {
     syncMetaFromInputs();
+    const sorted = getSortedSheets();
     const includeBreakdown = $('#chk-include-breakdown').checked;
     const label = kind === 'pdf' ? 'PDF' : 'Word (.docx)';
-    showLoading(`جاري تجهيز التقرير بصيغة ${label}...`, 'تنسيق اللغة العربية والجداول بدقة عالية');
+    showLoading(`جاري تجهيز التقرير بصيغة ${label}...`, 'ترتيب الأسماء والتسلسلات وتنسيق اللغة العربية');
     try {
       const payload = {
-        rows: state.sheets.map((s) => ({
+        rows: sorted.map((s, idx) => ({
+          serial: s.serial || (idx + 1),
           studentName: s.studentName,
           section: s.section || state.meta.section,
           subject: s.subject || state.meta.subject,
@@ -894,6 +1248,7 @@
         })),
         meta: state.meta,
         questionCount: state.model,
+        lang: state.lang,
         answerKey: state.answerKey,
         includeBreakdown
       };
@@ -901,9 +1256,7 @@
         ? await window.ExportEngine.downloadReportPDF(payload)
         : await window.ExportEngine.downloadReportDOCX(payload);
 
-      if (mode !== 'cancelled') {
-        showToast(`تم تجهيز ملف ${label} بنجاح`);
-      }
+      if (mode !== 'cancelled') showToast(`تم تجهيز ملف ${label} بنجاح`);
     } catch (err) {
       console.error(err);
       showToast(`تعذر إنشاء ملف ${label}، حاول مرة أخرى`);
@@ -916,6 +1269,10 @@
   function bindEvents() {
     $('#meta-date').value = state.meta.date;
 
+    // Home language toggle
+    $('#home-lang-en').addEventListener('click', () => setHomeLang('en'));
+    $('#home-lang-ar').addEventListener('click', () => setHomeLang('ar'));
+
     // Model cards
     $$('.model-card').forEach((card) => {
       card.addEventListener('click', () => selectModel(card.dataset.model));
@@ -926,7 +1283,6 @@
       const idx = STEP_ORDER.indexOf(state.screen);
       if (idx > 0) goTo(STEP_ORDER[idx - 1]);
     });
-
     $$('.step-pill').forEach((pill) => {
       pill.addEventListener('click', () => {
         const target = pill.dataset.step;
@@ -937,16 +1293,31 @@
       });
     });
 
-    // Metadata inputs
+    // Metadata
     $('#meta-subject').addEventListener('input', syncMetaFromInputs);
     $('#meta-section').addEventListener('input', syncMetaFromInputs);
     $('#meta-date').addEventListener('change', syncMetaFromInputs);
 
-    // Upload buttons
+    // Inline roster matching on Upload screen
+    $('#upload-roster-select').addEventListener('change', (e) => {
+      state.activeRosterId = e.target.value;
+      rematchAllBarcodes();
+    });
+    $('#btn-upload-roster-inline').addEventListener('click', () => $('#input-upload-roster').click());
+    $('#input-upload-roster').addEventListener('change', (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (file) handleRosterFileImport(file, true);
+      e.target.value = '';
+    });
+    $('#btn-rematch-barcodes').addEventListener('click', () => {
+      const { matchedCount, barcodeCount } = rematchAllBarcodes();
+      showToast(barcodeCount ? `تمت مطابقة ${matchedCount} من ${barcodeCount} ورقة بالباركود` : 'لا توجد أوراق مزودة بباركود حالياً');
+    });
+
+    // Sheet upload buttons
     $('#btn-upload-pdf').addEventListener('click', () => { syncMetaFromInputs(); $('#input-pdf').click(); });
     $('#btn-upload-images').addEventListener('click', () => { syncMetaFromInputs(); $('#input-images').click(); });
     $('#btn-upload-camera').addEventListener('click', () => { syncMetaFromInputs(); $('#input-camera').click(); });
-
     $('#input-pdf').addEventListener('change', (e) => {
       const file = e.target.files && e.target.files[0];
       if (file) importPdfFile(file);
@@ -960,7 +1331,6 @@
       if (e.target.files && e.target.files.length) importImageFiles(e.target.files);
       e.target.value = '';
     });
-
     $('#btn-load-demo').addEventListener('click', loadDemoSheets);
     $('#btn-to-key').addEventListener('click', () => { syncMetaFromInputs(); goTo('key'); });
 
@@ -971,13 +1341,17 @@
       renderAnswerKey();
     });
     $('#btn-apply-quick-key').addEventListener('click', applyQuickKey);
-    $('#quick-key-input').addEventListener('keydown', (e) => {
-      if (e.key === 'Enter') applyQuickKey();
-    });
+    $('#quick-key-input').addEventListener('keydown', (e) => { if (e.key === 'Enter') applyQuickKey(); });
     $('#btn-key-back-upload').addEventListener('click', () => goTo('upload'));
     $('#btn-run-grading').addEventListener('click', runGradingWorkflow);
 
-    // Results actions
+    // Results actions & sorting
+    $$('.sort-pill').forEach((p) => {
+      p.addEventListener('click', () => {
+        state.sortBy = p.dataset.sort;
+        renderResults();
+      });
+    });
     $('#threshold-slider').addEventListener('input', (e) => {
       const pct = Number(e.target.value);
       state.threshold = pct / 100;
@@ -985,7 +1359,6 @@
       gradeAllSheets();
       renderResults();
     });
-
     $('#btn-export-pdf').addEventListener('click', () => handleExport('pdf'));
     $('#btn-export-docx').addEventListener('click', () => handleExport('docx'));
     $('#btn-edit-key-from-results').addEventListener('click', () => goTo('key'));
@@ -995,6 +1368,65 @@
     // Inspect modal
     $('#btn-close-inspect').addEventListener('click', () => $('#modal-inspect').classList.remove('open'));
     $('#btn-save-inspect').addEventListener('click', saveInspectModal);
+
+    // Roster Generator modal
+    $('#btn-open-roster').addEventListener('click', openRosterModal);
+    $('#btn-close-roster').addEventListener('click', () => $('#modal-roster').classList.remove('open'));
+    $('#btn-pick-roster-file').addEventListener('click', () => $('#input-roster-file').click());
+    $('#input-roster-file').addEventListener('change', (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (file) handleRosterFileImport(file, false);
+      e.target.value = '';
+    });
+    $('#btn-parse-paste').addEventListener('click', () => {
+      const txt = $('#roster-paste').value;
+      const list = window.RosterManager.parsePlainText(txt, $('#roster-section').value.trim());
+      if (!list.length) { showToast('الصق اسم طالب واحد على الأقل'); return; }
+      state.rosterDraft = list;
+      renderRosterTable();
+      showRosterAlert(`تم إدراج ${list.length} طالب من النص الملصق بنجاح.`);
+    });
+    $('#btn-add-student-row').addEventListener('click', () => {
+      syncRosterDraftFromTable();
+      const maxS = state.rosterDraft.reduce((m, r) => Math.max(m, Number(r.serial) || 0), 0);
+      state.rosterDraft.push({ serial: maxS + 1, name: '', section: $('#roster-section').value.trim() });
+      renderRosterTable();
+    });
+    $('#btn-clear-roster').addEventListener('click', () => {
+      state.rosterDraft = [];
+      $('#roster-paste').value = '';
+      showRosterAlert('');
+      renderRosterTable();
+    });
+    $('#btn-save-roster-only').addEventListener('click', () => {
+      const saved = saveRosterFromModal();
+      if (saved) showToast(`تم حفظ قائمة «${saved.title}» (${saved.students.length} طالب)`);
+    });
+    $('#btn-generate-personalized-pdf').addEventListener('click', generatePersonalizedSheetsPDF);
+
+    // Templates modal (all 6 blank templates!)
+    $('#btn-open-templates').addEventListener('click', () => $('#modal-templates').classList.add('open'));
+    $('#btn-close-templates').addEventListener('click', () => $('#modal-templates').classList.remove('open'));
+    $('#btn-templates-to-roster').addEventListener('click', () => {
+      $('#modal-templates').classList.remove('open');
+      openRosterModal();
+    });
+    $$('[data-print-tpl]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const count = Number(btn.dataset.printTpl);
+        const tplLang = btn.dataset.tplLang === 'ar' ? 'ar' : 'en';
+        const subj = $('#tpl-subject').value.trim();
+        showLoading(`جاري إنشاء نموذج (${count}) — ${formatChoiceDesc(tplLang)}...`, 'ملف PDF جاهز للطباعة بدقة A4');
+        try {
+          await window.ExportEngine.downloadBubbleSheetPDF(count, {
+            lang: tplLang,
+            subject: subj,
+            date: new Date().toISOString().slice(0, 10)
+          });
+          showToast('تم تجهيز نموذج الببل شيت للطباعة');
+        } finally { hideLoading(); }
+      });
+    });
 
     // Calibration modal
     $('#btn-open-calibration').addEventListener('click', openCalibrationModal);
@@ -1015,31 +1447,11 @@
     });
     setupCalibrationDrag();
 
-    // Templates modal
-    $('#btn-open-templates').addEventListener('click', () => $('#modal-templates').classList.add('open'));
-    $('#btn-close-templates').addEventListener('click', () => $('#modal-templates').classList.remove('open'));
-    $$('[data-print-tpl]').forEach((btn) => {
-      btn.addEventListener('click', async () => {
-        const count = Number(btn.dataset.printTpl);
-        const subj = $('#tpl-subject').value.trim();
-        showLoading(`جاري إنشاء نموذج الببل شيت (${count})...`, 'ملف PDF جاهز للطباعة بدقة A4');
-        try {
-          await window.ExportEngine.downloadBubbleSheetPDF(count, {
-            subject: subj,
-            date: new Date().toISOString().slice(0, 10)
-          });
-          showToast('تم تجهيز نموذج الببل شيت للطباعة');
-        } finally {
-          hideLoading();
-        }
-      });
-    });
-
     // History modal
     $('#btn-open-history').addEventListener('click', openHistoryModal);
     $('#btn-close-history').addEventListener('click', () => $('#modal-history').classList.remove('open'));
 
-    // Close modals when tapping backdrop
+    // Close modals on backdrop tap
     $$('.modal-backdrop').forEach((bd) => {
       bd.addEventListener('click', (e) => {
         if (e.target === bd) bd.classList.remove('open');
@@ -1047,7 +1459,6 @@
     });
   }
 
-  // Register Service Worker for offline iPhone PWA installation
   function registerServiceWorker() {
     if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
       navigator.serviceWorker.register('./sw.js').catch(() => {});
@@ -1055,6 +1466,7 @@
   }
 
   document.addEventListener('DOMContentLoaded', () => {
+    setHomeLang('en');
     bindEvents();
     registerServiceWorker();
   });

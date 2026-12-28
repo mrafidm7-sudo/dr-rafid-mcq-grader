@@ -1291,3 +1291,180 @@ html, body {
   .export-grid { grid-template-columns: 1fr; }
   .home-utilities { grid-template-columns: 1fr; }
 }
+
+/* ======================== V3: ARABIC CHOICES & ROSTER GENERATOR ======================== */
+.lang-toggle {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  padding: 5px;
+  margin: 0 0 14px;
+  border-radius: var(--radius-md);
+  background: var(--bg-deep);
+  border: 1px solid var(--gold-hairline);
+}
+
+.lang-toggle-btn {
+  border: none;
+  border-radius: 12px;
+  padding: 10px 10px;
+  font-family: inherit;
+  font-size: 0.88rem;
+  font-weight: 700;
+  color: var(--text-secondary);
+  background: transparent;
+  cursor: pointer;
+  transition: all 0.18s ease;
+}
+
+.lang-toggle-btn.active {
+  background: var(--gold-gradient);
+  color: var(--bg-obsidian);
+  box-shadow: 0 4px 14px rgba(212, 175, 55, 0.28);
+}
+
+.utility-btn-accent {
+  grid-column: 1 / -1;
+  background: linear-gradient(135deg, rgba(212, 175, 55, 0.16), rgba(212, 175, 55, 0.05));
+  border: 1px solid var(--gold-strong);
+  color: var(--gold-light);
+  font-weight: 700;
+  font-size: 0.9rem;
+  padding: 14px 14px;
+}
+
+.tpl-group-title {
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: var(--gold);
+  margin: 14px 0 8px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.tpl-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 8px;
+}
+
+.roster-table-wrap {
+  max-height: 280px;
+  overflow-y: auto;
+  border: 1px solid rgba(212, 175, 55, 0.18);
+  border-radius: var(--radius-sm);
+  margin-top: 10px;
+  background: var(--bg-deep);
+}
+
+.roster-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.82rem;
+}
+
+.roster-table th {
+  position: sticky;
+  top: 0;
+  background: #14141A;
+  color: var(--gold);
+  padding: 8px 6px;
+  border-bottom: 1px solid var(--gold-hairline);
+  font-weight: 700;
+  z-index: 2;
+}
+
+.roster-table td {
+  padding: 5px 5px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  vertical-align: middle;
+}
+
+.roster-table input {
+  width: 100%;
+  background: var(--bg-input);
+  border: 1px solid rgba(212, 175, 55, 0.16);
+  color: var(--text-primary);
+  border-radius: 6px;
+  padding: 6px 7px;
+  font-family: inherit;
+  font-size: 0.82rem;
+}
+
+.roster-table input.serial-inp {
+  text-align: center;
+  width: 58px;
+  font-weight: 700;
+  color: var(--gold-light);
+}
+
+.roster-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--success-bg);
+  border: 1px solid rgba(16, 185, 129, 0.4);
+  color: #A7F3D0;
+  font-size: 0.8rem;
+  margin-top: 8px;
+}
+
+.roster-banner.warn {
+  background: var(--warning-bg);
+  border-color: rgba(245, 158, 11, 0.45);
+  color: #FDE68A;
+}
+
+.sort-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 12px;
+  font-size: 0.8rem;
+  color: var(--text-secondary);
+}
+
+.sort-pills {
+  display: flex;
+  gap: 6px;
+}
+
+.sort-pill {
+  padding: 5px 10px;
+  border-radius: var(--radius-pill);
+  border: 1px solid rgba(212, 175, 55, 0.22);
+  background: var(--bg-deep);
+  color: var(--text-secondary);
+  font-family: inherit;
+  font-size: 0.76rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.sort-pill.active {
+  background: var(--gold-soft);
+  border-color: var(--gold-strong);
+  color: var(--gold-light);
+}
+
+.serial-chip {
+  display: inline-block;
+  padding: 1px 7px;
+  margin-left: 5px;
+  border-radius: 6px;
+  background: var(--gold-soft);
+  border: 1px solid var(--gold-hairline);
+  color: var(--gold-light);
+  font-size: 0.74rem;
+  font-weight: 800;
+}
+
+.chip.barcode {
+  background: rgba(56, 189, 248, 0.14);
+  color: #7DD3FC;
+}
