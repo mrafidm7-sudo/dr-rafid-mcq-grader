@@ -1468,3 +1468,18 @@ html, body {
   background: rgba(56, 189, 248, 0.14);
   color: #7DD3FC;
 }
+
+/* Subtle desktop comfort on Windows 11 wide screens */
+@media (min-width: 960px) {
+  .app-shell {
+    max-width: 880px;
+    padding-left: 28px;
+    padding-right: 28px;
+  }
+  .sticky-cta-inner {
+    max-width: 824px;
+  }
+  .model-list {
+    gap: 16px;
+  }
+}
