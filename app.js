@@ -1459,10 +1459,10 @@
     });
   }
 
-  // ==================== LOGIN GATE (v4) ====================
-  const AUTH_STORAGE_KEY = 'dr_rafid_mcq_auth_v4';
+  // ==================== LOGIN GATE (v5 — Google Email + App Access Code) ====================
+  const AUTH_STORAGE_KEY = 'dr_rafid_mcq_auth_v5';
+  const AUTH_OLD_KEY_V4 = 'dr_rafid_mcq_auth_v4';
   const AUTH_SALT = 'DrRafidMCQ::v4::2026';
-  const AUTH_USER_HASH = 'a9b5cc28cf0efccd45b375ca20b8c84b5fa113d73c5989963622070b8921c041';
   const AUTH_PASS_HASH = '63794e5cc2d0a9538be88404186c68578a7f699883bdcbb9b52267d0f5b465e5';
 
   async function sha256Hex(str) {
@@ -1473,17 +1473,45 @@
       .join('');
   }
 
-  function isAuthenticated() {
+  function isValidEmail(email) {
+    return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email);
+  }
+
+  function deriveDisplayName(email, customName) {
+    const trimmed = String(customName || '').trim();
+    if (trimmed) return trimmed;
+    const prefix = String(email || '').split('@')[0] || 'Account';
+    return prefix.replace(/[._-]+/g, ' ').trim();
+  }
+
+  function getSavedSession() {
     try {
-      const token = `${AUTH_USER_HASH}:${AUTH_PASS_HASH}`;
-      return localStorage.getItem(AUTH_STORAGE_KEY) === token ||
-        sessionStorage.getItem(AUTH_STORAGE_KEY) === token;
+      const raw = localStorage.getItem(AUTH_STORAGE_KEY);
+      if (!raw) return null;
+      const obj = JSON.parse(raw);
+      if (obj && obj.token === AUTH_PASS_HASH && isValidEmail(obj.email)) {
+        return obj;
+      }
+      return null;
     } catch {
-      return false;
+      return null;
     }
   }
 
-  function showAppShell() {
+  function renderAccountBar(session) {
+    if (!session) return;
+    const name = deriveDisplayName(session.email, session.displayName);
+    const initial = (name.replace(/^Dr\.?\s*/i, '').trim()[0] || session.email[0] || 'G').toUpperCase();
+    const avatarEl = $('#account-avatar');
+    const nameEl = $('#account-display-name');
+    const emailEl = $('#account-email');
+    if (avatarEl) avatarEl.textContent = initial;
+    if (nameEl) nameEl.textContent = name;
+    if (emailEl) emailEl.textContent = session.email;
+  }
+
+  function showAppShell(session) {
+    renderAccountBar(session);
     $('#login-gate').classList.add('hidden');
     $('#app-shell').classList.remove('hidden');
   }
@@ -1491,7 +1519,8 @@
   function lockApp() {
     try {
       localStorage.removeItem(AUTH_STORAGE_KEY);
-      sessionStorage.removeItem(AUTH_STORAGE_KEY);
+      localStorage.removeItem(AUTH_OLD_KEY_V4);
+      sessionStorage.removeItem(AUTH_OLD_KEY_V4);
     } catch {
       // ignore storage errors
     }
@@ -1500,18 +1529,19 @@
     $('#app-shell').classList.add('hidden');
     $('#login-gate').classList.remove('hidden');
     goTo('home');
-    setTimeout(() => $('#login-username').focus(), 60);
+    setTimeout(() => $('#login-email').focus(), 60);
+    showToast('تم تسجيل الخروج بنجاح');
   }
 
   function initAuthGate() {
     const form = $('#login-form');
-    const userInp = $('#login-username');
+    const emailInp = $('#login-email');
+    const nameInp = $('#login-display-name');
     const pwInp = $('#login-password');
-    const remChk = $('#login-remember');
     const errEl = $('#login-error');
     const card = form.closest('.login-card') || form;
 
-    // Show/hide password toggle
+    // Show/hide app access code toggle
     $('#btn-toggle-pw').addEventListener('click', () => {
       const isHidden = pwInp.type === 'password';
       pwInp.type = isHidden ? 'text' : 'password';
@@ -1519,54 +1549,62 @@
       $('#eye-icon-hide').classList.toggle('hidden', !isHidden);
     });
 
-    // Lock / Logout button on Home screen
-    const logoutBtn = $('#btn-logout');
-    if (logoutBtn) logoutBtn.addEventListener('click', lockApp);
+    // Wire both logout buttons (top account bar + bottom home button)
+    ['#btn-logout', '#btn-logout-top'].forEach((sel) => {
+      const btn = $(sel);
+      if (btn) btn.addEventListener('click', lockApp);
+    });
 
-    // Check existing unlocked session
-    if (isAuthenticated()) {
-      showAppShell();
+    // Stay signed in permanently until user explicitly logs out
+    const existing = getSavedSession();
+    if (existing) {
+      showAppShell(existing);
     } else {
-      setTimeout(() => userInp.focus(), 100);
+      setTimeout(() => emailInp.focus(), 100);
     }
 
     form.addEventListener('submit', async (e) => {
       e.preventDefault();
       errEl.classList.add('hidden');
 
-      const normUser = userInp.value.replace(/\s+/g, ' ').trim().toLowerCase();
+      const email = emailInp.value.trim().toLowerCase();
+      const displayName = nameInp.value.trim();
       const rawPass = pwInp.value;
 
-      if (!normUser || !rawPass) {
-        errEl.textContent = 'يرجى إدخال اسم الدخول وكلمة المرور';
+      if (!isValidEmail(email)) {
+        errEl.textContent = 'يرجى إدخال بريد إلكتروني صحيح (مثال: name@gmail.com)';
         errEl.classList.remove('hidden');
+        emailInp.focus();
+        return;
+      }
+
+      if (!rawPass) {
+        errEl.textContent = 'يرجى إدخال رمز الدخول الخاص بالتطبيق';
+        errEl.classList.remove('hidden');
+        pwInp.focus();
         return;
       }
 
       try {
-        const [uHash, pHash] = await Promise.all([
-          sha256Hex(`${AUTH_SALT}:u:${normUser}`),
-          sha256Hex(`${AUTH_SALT}:p:${rawPass}`)
-        ]);
-
-        if (uHash === AUTH_USER_HASH && pHash === AUTH_PASS_HASH) {
-          const token = `${AUTH_USER_HASH}:${AUTH_PASS_HASH}`;
+        const pHash = await sha256Hex(`${AUTH_SALT}:p:${rawPass}`);
+        if (pHash === AUTH_PASS_HASH) {
+          const session = {
+            email,
+            displayName: deriveDisplayName(email, displayName),
+            token: AUTH_PASS_HASH,
+            signedInAt: new Date().toISOString()
+          };
           try {
-            if (remChk.checked) {
-              localStorage.setItem(AUTH_STORAGE_KEY, token);
-              sessionStorage.removeItem(AUTH_STORAGE_KEY);
-            } else {
-              sessionStorage.setItem(AUTH_STORAGE_KEY, token);
-              localStorage.removeItem(AUTH_STORAGE_KEY);
-            }
+            localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(session));
+            localStorage.removeItem(AUTH_OLD_KEY_V4);
           } catch {
             // ignore storage errors
           }
           pwInp.value = '';
-          showAppShell();
-          showToast('أهلاً بك د. محمد رافد');
+          showAppShell(session);
+          showToast(`أهلاً بك ${session.displayName}`);
         } else {
-          errEl.textContent = 'اسم الدخول أو كلمة المرور غير صحيحة';
+          errEl.textContent = 'رمز الدخول الخاص بالتطبيق غير صحيح';
           errEl.classList.remove('hidden');
           card.classList.remove('shake');
           void card.offsetWidth;

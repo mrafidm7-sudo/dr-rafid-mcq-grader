@@ -1,4 +1,4 @@
-const CACHE_NAME = 'dr-rafid-mcq-v4';
+const CACHE_NAME = 'dr-rafid-mcq-v5';
 const ASSETS = [
   './',
   './index.html',
